@@ -1,362 +1,550 @@
-#include <VSL/vsl.hpp>
-#include <VSL/utils/shader_compiler.hpp>
-#include <VSL/utils/spir_reflector.hpp>
-
-// #define AHO_POOP_PUBLIC_SECURITY
-#pragma warning( disable : 4455 )
-
-#include <AHO/aho.hpp>
-
-#include <chrono>
-#include <print>
-#include <cstdlib>
-
-/*
-* https://vulkan-tutorial.com/en/Vertex_buffers/Staging_buffer
-*/
-// #include <boost/bimap.hpp>
-// #include "../thirdparty/json.hpp"
-#include "../thirdparty/stb_image.h"
-#include "../thirdparty/stb_image_write.h"
-#include "utils/bitmap_text.hpp"
-#include "utils/pipeline_helper.hpp"
-
-#include "resource/image.hpp"
-#include "resource/mvp.hpp"
 #include "drawer/texture.hpp"
-#include "scene/lobby/lobby.hpp"
-#include "scene/game/game.hpp"
 #include "global.hpp"
-#include "define.hpp"
+#include "scene/game/game.hpp"
+#include "scene/lobby/lobby.hpp"
+#include "scene/pve/pve.hpp"
+#include <AHO/engine/standard_engine.hpp>
+#include <AHO/io/key.hpp>
+#include <AHO/io/mouse.hpp>
+#include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <string_view>
+#include <thread>
 
-#define DEBUG
-
-int main() {
-
-#if !defined(DEBUG) && !defined(_DEBUG)
-    try {
-#else
-    {
-#endif
-        using namespace vsl;
-        namespace gfx_src = vsl::graphic_resource;
-        using namespace aho;
-        using namespace aho::coordinate;
-        using namespace aho::literals;
-        namespace pl = vsl::pipeline_layout;
-        vsl::utils::ShaderCompiler shader_compiler("glslc", {
-                "${AHO_HOME}/built-in-resource/shaders/",
-                PATH_NORMALIZE("shaders/float/"),
-                PATH_NORMALIZE("shaders/int/"),
-                PATH_NORMALIZE("shaders/ubo/"),
-                PATH_NORMALIZE("shaders/ubo_pos/"),
-                PATH_NORMALIZE("shaders/specialize/") });
-        shader_compiler.load();
-        shader_compiler.compile();
-
-        aho::engine::StandardEngine engine("frontage");
-        auto &[vulkan_instance, physical_device, device, command_manager, graphic_resource_manager, synchro_manager]
-                = *engine._data;
-        auto &main_window = engine.boot_window.value();
-        auto &[surface, swapchain, render_pass,
-                frame_buffer, image_available, render_finish, in_flight]
-                = *engine.boot_window.value()._data2;
-        main_window.resize(960, 540);
-
-        GlobalContext gctx{
-                .viewport{swapchain},
-                .scissor{swapchain},
-                .base_layout = {device}
-        };
-
-        gctx.base_layout.add(pl::ColorBlend(),
-                       pl::InputAssembly(),
-                       pl::Multisample(),
-                       pl::Rasterization(),
-                       pl::DepthStencil(),
-                       pl::DynamicState(),
-                       gctx.scissor,
-                       gctx.viewport);
-
-        ::Image::init_contxt(engine);
-        ::VPMatrix::init_context(engine);
-        init_texture_drawer_controller(engine, gctx.base_layout);
-        bufs::init_rect_indexes(engine);
-        bufs::init_normal_texcoord(engine);
-
-        main_window.add_plugin<window::WindowResizeHookPlugin>([&gctx, &swapchain](auto w) {
-            gctx.viewport = Viewport(swapchain);
-            gctx.scissor = Scissor(swapchain);
-        });
-
-        std::shared_ptr<Scene> lobbyScene(new LobbyScene());
-        std::shared_ptr<Scene> gameScene(new GameScene());
-
-        std::shared_ptr<Scene> nowScene = gameScene;
-
-        while (true) {
-            if (not nowScene->is_loaded())
-                nowScene->load(engine, gctx);
-            auto nextScene = nowScene->transfer();
-            switch (nextScene) {
-                case SceneID::Stop:
-                    goto main_loop_out;
-                case SceneID::Lobby:
-                    nowScene = lobbyScene;
-                    break;
-                case SceneID::LocalGame:
-                    nowScene = gameScene;
-                    break;
-                case SceneID::OnlineGame:
-                    break;
-                case SceneID::None:
-                default:
-                    return 1;
-            }
+namespace {
+using namespace frontage;
+struct Options {
+    size_t frames = 0;
+    bool game = false, sandbox = false, help = false;
+    std::filesystem::path verify, verify_engine, screenshot;
+    std::int64_t seed = 1;
+};
+Options parse_options(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view argument(argv[i]);
+        if (argument == "--help") options.help = true;
+        else if (argument == "--game") options.game = true;
+        else if (argument == "--sandbox") options.sandbox = true;
+        else if (argument == "--seed" && i + 1 < argc) {
+            const std::string_view value(argv[++i]);
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.seed);
+            if (error != std::errc{} || end != value.data() + value.size()) throw std::invalid_argument("--seed requires an integer");
         }
-        main_loop_out:
-
-        ::Image::init_contxt(engine, true);
-        ::VPMatrix::init_context(engine, true);
-        init_texture_drawer_controller(engine, gctx.base_layout, true);
-        bufs::init_rect_indexes(engine, true);
-        bufs::init_normal_texcoord(engine, true);
-#if !defined(DEBUG) && !defined(_DEBUG)
+        else if (argument == "--frames" && i + 1 < argc) {
+            const std::string_view value(argv[++i]);
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.frames);
+            if (error != std::errc{} || end != value.data() + value.size() || options.frames == 0)
+                throw std::invalid_argument("--frames requires a positive integer");
+        } else if (argument == "--verify" && i + 1 < argc) options.verify = utf8_path(argv[++i]);
+        else if (argument == "--verify-engine" && i + 1 < argc) options.verify_engine = utf8_path(argv[++i]);
+        else if (argument == "--screenshot" && i + 1 < argc) options.screenshot = utf8_path(argv[++i]);
+        else throw std::invalid_argument("Unknown or incomplete argument: " + std::string(argument));
     }
-    catch (std::exception &e) {
-        vsl::loggingln(e.what());
-        return 1;
-    }
-    catch (vsl::exceptions::VSLException &e) {
-        vsl::loggingln(e.what());
-        return 1;
-    }
-#else
-    }
-#endif
+    if ((!options.verify.empty() || !options.verify_engine.empty()) &&
+        (options.frames || !options.screenshot.empty() || options.game || options.sandbox || (!options.verify.empty() && !options.verify_engine.empty())))
+        throw std::invalid_argument("Verification options must be used on their own");
+    if (options.game && options.sandbox) throw std::invalid_argument("Choose either --game or --sandbox");
+    if (!options.screenshot.empty() && !options.frames) options.frames = 1;
+    return options;
 }
-    /*
-    VPMatrix mvp({
-                          .model = matrix::make_rotation(0.0_rad,
-                                                         Vector(0.0f, 0.0f, 1.0f)),
-                          .view = matrix::make_view(Point(2.0f, 0.0f, 2.0f),
-                                                    Point(0.0f, 0.0f, 0.0f),
-                                                    Vector(0.0f, 0.0f, 1.0f)),
-                          .proj = matrix::make_perspective(45.0_deg,
-                                                           gctx.viewport.width / (float) gctx.viewport.height,
-                                                           0.1f,
-                                                           10.0f)
-                  });
-    main_window.add_plugin<window::WindowResizeHookPlugin>([&mvp, &swapchain](auto w) {
-        auto size = w->frame_size();
-        mvp.set_proj(matrix::make_perspective(45.0_deg,
-                                              (float) size.value.x.value / size.value.y.value,
-                                              0.1f,
-                                              10.0f));
-    });
-        ::Image logo("ahaha_logo", "${AHO_HOME}/built-in-resource/images/ahahacraft.png");
+struct WindowGuard {
+    aho::Window window;
+    vsl::CommandManager commands;
+    ~WindowGuard() {
+        try { commands.wait_idle(); } catch (...) {}
+        try { window.close(); } catch (...) {}
+    }
+};
+Scene& scene_for(SceneID current, LobbyScene& lobby, GameScene& game, PveScene* pve = nullptr) {
+    if (current == SceneID::PVE) {
+        if (!pve) throw std::logic_error("PvE scene is required");
+        return *pve;
+    }
+    return current == SceneID::LOBBY ? static_cast<Scene&>(lobby) : static_cast<Scene&>(game);
+}
+void check(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+bool has_framebuffer(aho::Window window) {
+    const auto size = window.frame_size();
+    return size.value.x.value > 0 && size.value.y.value > 0;
+}
+void retry_verification_frame(aho::Window window) {
+    if (has_framebuffer(window)) window.recreate_swapchain();
+    else { window.restore(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
+}
+void check_pixels(const aho::ImagePixels& pixels) {
+    check(pixels.width > 0 && pixels.height > 0 && pixels.bytes.size() == size_t(pixels.width) * pixels.height * 4,
+        "Screenshot dimensions or byte size are invalid");
+    size_t lit = 0, dark = 0;
+    for (size_t i = 0; i < pixels.bytes.size(); i += 4) {
+        const auto brightest = std::max({std::to_integer<unsigned>(pixels.bytes[i]),
+            std::to_integer<unsigned>(pixels.bytes[i + 1]), std::to_integer<unsigned>(pixels.bytes[i + 2])});
+        if (brightest > 90) ++lit;
+        if (brightest < 80) ++dark;
+    }
+    // Text-heavy panels have less bright area than the battlefield.
+    const auto minimum = size_t(pixels.width) * pixels.height / 100;
+    check(lit > minimum && dark > minimum, "Rendered frame appears blank");
+}
 
-        ::utils::Bitmap buffer;
-        std::string err;
-        if (::utils::RenderTextBitmap(
-                "../resource/font/HannariMincho-Regular.ttf", "Frontage", 64.0f * 5, buffer, 4, &err)) {
+void verify(aho::StandardEngine& engine, Renderer& renderer, const std::filesystem::path& directory) {
+    std::filesystem::create_directories(directory);
+    LobbyScene lobby;
+    GameScene game;
+    SceneID current = SceneID::LOBBY;
+    auto window = engine.get_window();
+    size_t submissions = 0, picks = 0;
+    const auto draw = [&](std::optional<std::pair<float, float>> position, const char* filename) -> unsigned {
+        for (int attempt = 0; attempt < 60; ++attempt) {
+            check(aho::Window::Update() && window, "Verification window was closed");
+            renderer.clear();
+            scene_for(current, lobby, game).draw(renderer, 0);
+            std::optional<PickRequest> request;
+            if (position) {
+                const auto [x, y] = renderer.canvas_to_pixel(position->first, position->second);
+                check(x >= 0 && y >= 0, "Verification point is outside the framebuffer");
+                request = PickRequest{unsigned(x), unsigned(y), true};
+            }
+            auto result = renderer.render(engine, request, filename != nullptr);
+            if (!result.submitted) { retry_verification_frame(window); continue; }
+            ++submissions;
+            unsigned id = 0;
+            if (position) { check(result.pick.has_value(), "GPU pick was not recorded"); id = read_id(*result.pick); ++picks; }
+            if (filename) {
+                check(result.capture.has_value(), "Screenshot was not recorded");
+                const auto pixels = result.capture->read();
+                check_pixels(pixels);
+                save_png(directory / filename, pixels);
+            }
+            return id;
+        }
+        throw std::runtime_error("Could not acquire a verification frame");
+    };
+    const auto center = [](Rect rect) { return std::pair{rect.x + rect.width / 2, rect.y + rect.height / 2}; };
+    auto id = draw(center(LobbyScene::SANDBOX_BUTTON), "01-title.png");
+    check(id == action::SANDBOX, "Sandbox button GPU picking failed");
+    current = lobby.activate(id);
+    check(current == SceneID::LOCAL_GAME, "Title did not open the board");
+    const auto origin = game.board().units()[0].cell;
+    id = draw(game.cell_center(origin), "02-board.png");
+    check(id == origin + 1, "Unit GPU picking failed");
+    game.activate(id);
+    check(game.board().selected() == 0, "Unit selection failed");
+    draw(std::nullopt, "03-selected.png");
+    constexpr unsigned destination = 24;
+    id = draw(game.cell_center(destination), nullptr);
+    check(id == destination + 1, "Empty tile GPU picking failed");
+    game.activate(id);
+    check(game.board().units()[0].cell == destination && game.board().moves() == 1, "Unit move failed");
+    draw(std::nullopt, "04-moved.png");
+    // Reuse every frame slot without a CPU readback wait between submissions.
+    for (size_t i = 0; i < renderer.frame_count() * 5; ++i) draw(std::nullopt, nullptr);
+    game.pan(72, -24); game.zoom(1);
+    id = draw(game.cell_center(destination), "05-camera.png");
+    check(id == destination + 1, "Picking after camera movement failed");
+    const auto old_generation = renderer.generation();
+    window.resize(1000, 700);
+    id = draw(game.cell_center(destination), "06-resized.png");
+    check(id == destination + 1 && renderer.generation() > old_generation, "Resize or high-DPI picking failed");
+    const auto extent = renderer.extent();
+    check(extent.first != 1280 || extent.second != 800, "Resize did not change framebuffer dimensions");
+    id = draw(center(GameScene::RESET_BUTTON), nullptr);
+    check(id == action::RESET, "Reset button GPU picking failed");
+    game.activate(id);
+    check(game.board().moves() == 0 && game.board().units()[0].cell == origin, "Board reset failed");
+    game.reset_camera();
+    // Repeated scene changes must not accumulate resize callbacks or stale resources.
+    for (int i = 0; i < 4; ++i) {
+        id = draw(center(GameScene::BACK_BUTTON), nullptr);
+        check(id == action::BACK, "Back button GPU picking failed");
+        current = game.activate(id);
+        id = draw(center(LobbyScene::SANDBOX_BUTTON), nullptr);
+        check(id == action::SANDBOX, "Re-entering the title failed");
+        current = lobby.activate(id);
+    }
+    window.resize(1280, 800);
+    id = draw(game.cell_center(origin), "07-restored.png");
+    check(id == origin + 1, "Picking failed after repeated scene changes and resize");
+    std::ofstream report(directory / "verification.txt");
+    report << "PASS\nFrame slots: " << renderer.frame_count() << "\nSubmissions: " << submissions
+           << "\nGPU picks: " << picks
+           << "\nTitle, board, select, move, reset, pan, zoom, resize, scene re-entry, screenshot, frame-slot reuse: passed\n";
+    check(bool(report), "Could not write verification report");
+    std::cout << "Verification passed: " << submissions << " submissions, " << picks << " GPU picks, "
+              << renderer.frame_count() << " frame slots; screenshots in " << directory.string() << '\n';
+}
+
+void verify_engine(aho::StandardEngine& engine, Renderer& renderer, const Options& options) {
+    const auto& directory = options.verify_engine;
+    std::filesystem::create_directories(directory);
+    PveScene game(options.seed);
+    auto window = engine.get_window();
+    renderer.clear(); game.draw(renderer, 0); renderer.clear();
+    game.start();
+    size_t submissions = 0, clicks = 0;
+    const auto draw = [&](std::optional<Rect> button, const char* filename) {
+        for (int attempt = 0; attempt < 60; ++attempt) {
+            check(aho::Window::Update() && window, "Engine verification window was closed");
+            game.poll();
+            if (game.state().stage == backend::Stage::ERROR_) throw std::runtime_error(game.state().error);
+            renderer.clear(); game.draw(renderer, 0);
+            std::optional<PickRequest> request;
+            if (button) {
+                const auto [x, y] = renderer.canvas_to_pixel(button->x + button->width / 2, button->y + button->height / 2);
+                request = PickRequest{unsigned(x), unsigned(y), true};
+            }
+            auto result = renderer.render(engine, request, filename != nullptr);
+            if (!result.submitted) { retry_verification_frame(window); continue; }
+            ++submissions;
+            unsigned id = 0;
+            if (button) { check(result.pick.has_value(), "Game button pick was not recorded"); id = read_id(*result.pick); ++clicks; }
+            if (filename) {
+                const auto pixels = result.capture->read(); check_pixels(pixels); save_png(directory / filename, pixels);
+            }
+            return id;
+        }
+        throw std::runtime_error("Could not acquire a game verification frame");
+    };
+    const auto wait_ready = [&] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(65);
+        while (game.state().stage != backend::Stage::READY) {
+            check(std::chrono::steady_clock::now() < deadline, "Timed out waiting for sample-game state");
+            draw(std::nullopt, nullptr);
+        }
+    };
+    const auto click_hand = [&](size_t index) {
+        const auto id = draw(PveScene::hand_rect(index), nullptr);
+        check(id == action::HAND_BASE + index, "Hand card GPU pick failed");
+        game.activate(id);
+    };
+    const auto click_cell = [&](unsigned cell) {
+        const auto [x, y] = game.cell_center(cell);
+        const auto id = draw(Rect{x - 1, y - 1, 2, 2}, nullptr);
+        check(id == cell + 1, "Game tile or unit GPU pick failed");
+        game.activate(id);
+    };
+    wait_ready();
+    check(game.state().width == 5 && game.state().height == 5 && game.state().hand.size() == 6 &&
+          game.state().pieces.size() == 2 && game.state().players[0].hp == 20, "Sample-game did not initialize");
+    check(game.state().catalogue.size() == 25 && game.state().players[0].deck == 44 && game.state().players[1].deck == 44 &&
+          !game.state().structure_catalogue.empty(), "The supplied DLL is missing the construction expansion");
+    auto original_card = game.state().hand[0].id;
+    draw(std::nullopt, "01-start.png");
+    const auto before_catalogue = game.state().snapshot;
+    auto catalogue_id = draw(PveScene::CATALOGUE_BUTTON, nullptr);
+    check(catalogue_id == action::CATALOGUE, "Catalogue button GPU pick failed");
+    game.activate(catalogue_id);
+    draw(std::nullopt, "00-cards-1.png");
+    const auto pages = (game.state().catalogue.size() + PveScene::CATALOGUE_PAGE_SIZE - 1) / PveScene::CATALOGUE_PAGE_SIZE;
+    for (size_t page = 1; page < pages; ++page) {
+        catalogue_id = draw(PveScene::CATALOGUE_NEXT_BUTTON, nullptr);
+        check(catalogue_id == action::CATALOGUE_NEXT, "Catalogue next-page GPU pick failed");
+        game.activate(catalogue_id);
+        const auto filename = "00-cards-" + std::to_string(page + 1) + ".png";
+        draw(std::nullopt, filename.c_str());
+    }
+    check(draw(PveScene::CATALOGUE_NEXT_BUTTON, nullptr) == 0, "Catalogue advanced past the final page");
+    catalogue_id = draw(PveScene::CATALOGUE_PREVIOUS_BUTTON, nullptr);
+    check(catalogue_id == action::CATALOGUE_PREVIOUS, "Catalogue previous-page GPU pick failed");
+    game.activate(catalogue_id);
+    game.activate(action::PASS);
+    check(game.state().snapshot == before_catalogue && game.state().stage == backend::Stage::READY,
+          "Browsing the catalogue changed the game state");
+    catalogue_id = draw(PveScene::CATALOGUE_CLOSE_BUTTON, nullptr);
+    check(catalogue_id == action::CATALOGUE, "Catalogue return button GPU pick failed");
+    game.activate(catalogue_id);
+    check(game.state().hand[5].key == "architect", "Architect is missing from the starting hand");
+    click_hand(5); click_cell(16); wait_ready(); // play 6 B4
+    check(game.state().piece_at(16) && !game.state().piece_at(16)->skills[0].available,
+          "Summoned architect should not have an available skill");
+    click_cell(16);
+    check(draw(PveScene::skill_rect(0), "12-architect.png") == 0, "Unavailable skill button was enabled");
+    const auto before_build = game.state().snapshot;
+    check(game.command("skill B4 build"), "Could not submit invalid build probe"); wait_ready();
+    check(!game.state().command_ok && game.state().snapshot == before_build, "Invalid build changed the live state");
+    click_hand(3); click_cell(16); wait_ready(); // play 4 B4 (haste)
+    check(game.state().command_ok && game.state().piece_at(16)->skills[0].available, "Haste did not enable construction");
+    click_cell(16);
+    const auto build_id = draw(PveScene::skill_rect(0), "13-build-ready.png");
+    check(build_id == action::SKILL_BASE, "Construction skill GPU pick failed");
+    game.activate(build_id); wait_ready();
+    check(game.state().command_ok && !game.state().piece_at(16) && game.state().structure_at(16) &&
+          game.state().structure_at(16)->hp == 6 && game.state().structure_at(16)->side == 0 && game.state().players[0].mana == 0 &&
+          game.state().stats.skills == 1 && game.state().stats.structures_built == 1 && game.state().stats.deaths == 0,
+          "Construction UI did not replace the architect with an owned barricade");
+    const auto construction_state = game.state().snapshot;
+    click_cell(16);
+    draw(std::nullopt, "14-barricade.png");
+    game.activate(action::RECONNECT); wait_ready();
+    original_card = game.state().hand[0].id;
+    check(game.state().hand[0].key == "soldier", "Sample starting hand changed");
+    click_hand(0); click_cell(16); wait_ready(); // play 1 B4
+    check(game.state().command_ok && game.state().piece_at(16) && !game.state().piece_at(16)->ready &&
+          game.state().players[0].mana == 3 && game.state().hand.size() == 5, "Go summon rules did not apply");
+    draw(std::nullopt, "02-summoned.png");
+    const auto before_invalid = game.state().snapshot;
+    check(game.command("move B4 B3"), "Could not submit invalid-action probe");
+    wait_ready();
+    check(!game.state().command_ok && game.state().snapshot == before_invalid, "Go engine did not reject summoning sickness atomically");
+    check(game.state().hand[2].key == "haste", "Haste hand index changed");
+    click_hand(2); click_cell(16); wait_ready(); // play 3 B4
+    check(game.state().command_ok && game.state().piece_at(16)->ready, "Go haste effect did not enable the unit");
+    click_cell(16); click_cell(11); wait_ready(); // move B4 B3
+    check(game.state().command_ok && game.state().piece_at(11) && !game.state().piece_at(16) && game.state().stats.moves == 1,
+          "Go movement did not update the board");
+    draw(std::nullopt, "03-moved.png");
+    check(game.state().hand[1].key == "fireball", "Fireball hand index changed");
+    click_hand(1); click_cell(2); wait_ready(); // play 2 C1
+    check(game.state().command_ok && game.state().players[1].hp == 16 && game.state().players[0].mana == 0,
+          "Go fireball damage or mana cost did not apply");
+    draw(std::nullopt, "04-fireball.png");
+    const auto end_id = draw(PveScene::END_BUTTON, nullptr);
+    check(end_id == action::PASS, "End-turn GPU pick failed");
+    game.activate(end_id); wait_ready();
+    check(game.state().command_ok && game.state().turn == 3 && game.state().side == 0, "NPC did not respond and return the turn");
+    draw(std::nullopt, "05-npc.png");
+    window.resize(1000, 700);
+    draw(std::nullopt, "06-resized.png");
+    const auto auto_id = draw(PveScene::AUTO_BUTTON, nullptr);
+    check(auto_id == action::AUTO, "Autoplay GPU pick failed");
+    game.activate(auto_id); wait_ready();
+    const auto final_state = game.state();
+    check(final_state.command_ok && final_state.over && final_state.winner >= 0 && final_state.winner <= 2 &&
+          final_state.stats.attacks > 0 && final_state.stats.effects > 5 && final_state.stats.cards.size() >= 3,
+          "Real sample-game combat did not complete");
+    draw(std::nullopt, "07-result.png");
+    game.activate(action::RECONNECT); wait_ready();
+    check(game.state().turn == 1 && game.state().hand.size() == 6 && game.state().players[0].hp == 20 &&
+          game.state().players[1].hp == 20 && game.state().hand[0].id != original_card,
+          "Restart did not create a fresh Go game");
+    draw(std::nullopt, "08-restarted.png");
+    // Exercise the same card/target UI with Go's recommendations, including expansion cards.
+    window.resize(1280, 800);
+    bool saw_shield = false, saw_poison = false, saw_scout = false, saw_structure = false;
+    unsigned replay_commands = 0, replay_plays = 0, replay_skills = 0;
+    const auto use_button = [&](Rect rect, unsigned expected) {
+        const auto id = draw(rect, nullptr);
+        check(id == expected, "Recommended action button GPU pick failed");
+        game.activate(id);
+    };
+    for (; !game.state().over && replay_commands < 600; ++replay_commands) {
+        const auto& legal = game.state().legal;
+        const auto hint = std::find_if(legal.begin(), legal.end(), [&](const auto& c) { return c.command == game.state().hint; });
+        check(hint != legal.end(), "Go recommendation was not a legal command");
+        const auto command = *hint;
+        const auto request = game.state().request_id;
+        if (command.kind == "play") {
+            click_hand(size_t(command.card));
+            if (command.targets.empty()) use_button(PveScene::USE_BUTTON, action::USE_CARD);
+            else for (const auto target : command.targets) click_cell(target);
+            ++replay_plays;
+        } else if (command.kind == "skill") {
+            check(command.source.has_value(), "Recommended skill has no source");
+            const auto* actor = game.state().piece_at(*command.source);
+            check(actor != nullptr, "Recommended skill actor is missing");
+            const auto skill = std::find_if(actor->skills.begin(), actor->skills.end(), [&](const auto& s) { return s.key == command.skill; });
+            check(skill != actor->skills.end(), "Recommended skill metadata is missing");
+            const auto index = size_t(skill - actor->skills.begin());
+            click_cell(*command.source);
+            use_button(PveScene::skill_rect(index), action::SKILL_BASE + unsigned(index));
+            for (const auto target : command.targets) click_cell(target);
+            ++replay_skills;
+        } else if (command.kind == "move" || command.kind == "attack") {
+            check(command.targets.size() == 2, "Go movement or attack has invalid targets");
+            click_cell(command.targets[0]); click_cell(command.targets[1]);
         } else {
-            std::print("[bitmap] render failed: {}\n", err);
+            check(command.kind == "end", "Unsupported Go recommendation");
+            use_button(PveScene::END_BUTTON, action::PASS);
         }
-        ::Image title("title", buffer);
-
-
-        auto [input_vertices_layout, input_vertices] = ::utils::build_reflected_pipeline(
-                &engine, layout,
-                "${AHO_HOME}/built-in-resource/shaders/vd2p_fc_umpv.vert.spv",
-                "${AHO_HOME}/built-in-resource/shaders/fc.frag.spv"
-        );
-
-    auto [float_push_triangle_layout, float_push_triangle] = ::utils::build_reflected_pipeline(
-                &engine, layout,
-                "${AHO_HOME}/built-in-resource/shaders/2dtriangle_single_color.vert.spv",
-                "${AHO_HOME}/built-in-resource/shaders/fc.frag.spv"
-        );
-
-    auto [int_push_triangle_layout, int_push_triangle] = ::utils::build_reflected_pipeline(
-                &engine, layout,
-                "${AHO_HOME}/built-in-resource/shaders/2dint_triangle_single_color.vert.spv",
-                "${AHO_HOME}/built-in-resource/shaders/fc.frag.spv"
-        );
-     InputManager input_manager(main_window);
-    auto [keyUp,
-            keyDown,
-            keyLeft,
-            keyRight] = input_manager.get<input::Keys>(
-            input::KeyCode::Up,
-            input::KeyCode::Down,
-            input::KeyCode::Left,
-            input::KeyCode::Right)->keys;
-    auto mouse = input_manager.get<input::Mouse>();
-
-    while (aho::Window::Update() && main_window && input_manager) {
-        static auto startTime = std::chrono::high_resolution_clock::now();
-        auto currentTime = std::chrono::high_resolution_clock::now();
-
-        d3::VectorF move;
-        if (mouse->leftClick()->pressed()) {
-            move.value = move.value - mouse->cursor()->delta().cast<float>().value;
-            move *= 0.005f;
+        wait_ready();
+        check(game.state().command_ok && game.state().request_id == request + 1,
+              "Card/target UI did not submit exactly the Go recommendation");
+        if (game.state().over) continue;
+        if (!saw_structure && !game.state().structures.empty()) {
+            const auto& building = game.state().structures[0];
+            click_cell(building.y * game.state().width + building.x);
+            draw(std::nullopt, "15-replay-building.png");
+            game.activate(action::CANCEL); saw_structure = true;
         }
-
-        if (keyUp->pressed())
-            move.value -= 0.05_f_y;
-        if (keyDown->pressed())
-            move.value += 0.05_f_y;
-        if (keyLeft->pressed())
-            move.value -= 0.05_f_x;
-        if (keyRight->pressed())
-            move.value += 0.05_f_x;
-
-        {
-            auto phase = DrawPhase(engine);
-            mvp.set_index(phase.getImageIndex());
-            mvp.set_view(mvp.view() * matrix::make_move(move));
-
-            phase << command::RenderPassBegin(render_pass, frame_buffer);
-            phase << input_vertices << viewport << scissor
-                  << mvp
-                  << command::BindVertexBuffer(vertBuffer, colorBuffer)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-            /*
-            struct alignas(16) {
-                std::array<d2::PointF, 4> vertices;
-                std::array<d2::PointF, 4> texcoords;
-            } pos_with_tc{
-                    {
-                            d2::PointF{1.0f, 0.0f},
-                            d2::PointF{0.0f, 0.0f},
-                            d2::PointF{0.0f, 1.0f},
-                            d2::PointF{1.0f, 1.0f}
-                    },
-                    texcoords
-            };
-            phase << float_push_texture
-                  << command::PushConstant(float_push_texture_layout, ShaderFlag::Vertex, sizeof pos_with_tc, 0,
-                                           &pos_with_tc)
-                  << command::BindGraphicResource({logo.resource},
-                                                  graphic_resource::BindingDestination::Graphics,
-                                                  float_push_texture)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-
-            struct alignas(8) {
-                d2::VectorI window_size;
-                d2::PointI top_left;
-                d2::PointI bottom_left;
-                d2::PointI bottom_right;
-                d2::PointI top_right;
-                std::array<d2::PointF, 4> texcoords;
-            } wpt{
-                    .window_size = main_window.frame_size(),
-                    .top_left     = d2::PointI{0, 0},
-                    .bottom_left  = d2::PointI{0, 200},
-                    .bottom_right = d2::PointI{200, 200},
-                    .top_right    = d2::PointI{200, 0},
-                    .texcoords = texcoords
-            };
-            for (auto pos: {
-                    wpt.top_left,
-                    wpt.top_right,
-                    wpt.bottom_right,
-                    wpt.bottom_left
-            }) {
-                phase << int_push_triangle
-                      << command::PushConstant(int_push_triangle_layout, ShaderFlag::Vertex,
-                                               sizeof wpt.window_size, 0, &wpt.window_size);
-                int i = 0;
-                for (auto v: {d2::VectorI{0, -10}, d2::VectorI{-10, 10}, d2::VectorI{10, 10}}) {
-                    auto m = pos + v;
-                    phase << command::PushConstant(int_push_triangle_layout, ShaderFlag::Vertex,
-                                                   sizeof wpt.top_right,
-                                                   sizeof wpt.window_size + sizeof wpt.top_right * i,
-                                                   &m);
-                    i++;
-                }
-                RGB color{1.0f, 1.0f, 0.0f};
-                phase << command::PushConstant(int_push_triangle_layout, ShaderFlag::Vertex,
-                                               sizeof color,
-                                               sizeof wpt.window_size + sizeof wpt.top_right * 3,
-                                               &color)
-                      << command::BindIndexBuffer(indexBuffer)
-                      << command::DrawIndexed(indices.size());
+        for (const auto& piece : game.state().pieces) {
+            const char* filename = nullptr;
+            if (!saw_shield && piece.shield > 0) { saw_shield = true; filename = "09-shield.png"; }
+            if (!saw_poison && piece.poison_turns > 0) { saw_poison = true; filename = "10-poison.png"; }
+            if (!saw_scout && piece.move_range == 2) { saw_scout = true; filename = "11-scout.png"; }
+            if (filename) {
+                click_cell(piece.y * game.state().width + piece.x);
+                draw(std::nullopt, filename);
+                game.activate(action::CANCEL);
             }
-
-            RGB color{1.0f, 1.0f, 0.0f};
-            phase << command::PushConstant(int_push_triangle_layout, ShaderFlag::Vertex,
-                                           sizeof wpt.window_size + sizeof wpt.top_right * 3,
-                                           0,
-                                           &wpt)
-                  << command::PushConstant(int_push_triangle_layout, ShaderFlag::Vertex,
-                                           sizeof color,
-                                           sizeof wpt.window_size + sizeof wpt.top_right * 3,
-                                           &color)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-            phase << int_push_texture
-                  << command::PushConstant(int_push_texture_layout, ShaderFlag::Vertex, sizeof wpt, 0, &wpt)
-                  << command::BindGraphicResource({logo.resource},
-                                                  graphic_resource::BindingDestination::Graphics, int_push_texture)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-            /*
-            struct alignas(16) {
-                color::FloatRGBA text, back;
-                std::array<d2::PointF, 4> vertices;
-            } color_with_pos{
-                    {0.0f, 1.0f, 1.0f, 1.0f},
-                    {0.0f, 0.0f, 0.0f, 0.0f},
-                    {
-                     d2::PointF{1.0f, 0.0f} - d2::VectorF{0.5f, 0.5f},
-                           d2::PointF{0.0f, 0.0f} - d2::VectorF{0.5f, 0.5f},
-                                 d2::PointF{0.0f, 1.0f} - d2::VectorF{0.5f, 0.5f},
-                                       d2::PointF{1.0f, 1.0f} - d2::VectorF{0.5f, 0.5f}
-                    }
-            };
-            phase << push_font
-                  << command::PushConstant(push_font_layout, ShaderFlag::Vertex, sizeof color_with_pos, 0,
-                                           &color_with_pos)
-                  << command::BindGraphicResource({title.resource},
-                                                  graphic_resource::BindingDestination::Graphics, push_font)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-            Triangle<float, vsl::D2> triangle{Point(-0.5f, 0.0f), Point(0.5f, 0.5f), Point(-0.5f, -0.5f)};
-            RGB rgb{1.0f, 0.0f, 0.0f};
-            phase << push_triangle
-                  << command::PushConstant(push_triangle_layout, ShaderFlag::Vertex, sizeof triangle, 0, &triangle)
-                  << command::PushConstant(push_triangle_layout, ShaderFlag::Vertex, sizeof rgb, 44 - sizeof rgb, &rgb)
-                  << command::Draw(3);
-
-            phase << input_texture
-                  << command::BindGraphicResource(
-                          {input_vertices_resource[phase.getImageIndex()], texture_resource[swapchain.getSwapImageSize()]},
-                          graphic_resource::BindingDestination::Graphics, input_texture)
-                  << command::BindVertexBuffer(vertBuffer, colorBuffer, texCoordBuffer)
-                  << command::BindIndexBuffer(indexBuffer)
-                  << command::DrawIndexed(indices.size());
-
-
-            phase << command::RenderPassEnd();
         }
-        // auto debugMapped = debugBuffer.data();
-        // debug = static_cast<struct debug_t *>(debugMapped.data);
-        command_manager.next();
     }
-    in_flight.wait();
-    /**
+    check(game.state().over && replay_plays > 0, "GPU replay of the expanded game did not finish");
+    std::ofstream replay(directory / "expanded-game.json");
+    replay << game.state().snapshot.dump(2);
+    game.stop();
+    std::ofstream snapshot(directory / "finished-game.json");
+    snapshot << final_state.snapshot.dump(2);
+    std::ofstream construction(directory / "construction.json");
+    construction << construction_state.dump(2);
+    std::ofstream report(directory / "verification.txt");
+    report << "PASS: real Go sample-game\nSeed: " << options.seed << "\nWinner: " << final_state.winner
+           << "\nTurn: " << final_state.turn << "\nEffects: " << final_state.stats.effects
+           << "\nMoves: " << final_state.stats.moves << "\nAttacks: " << final_state.stats.attacks
+           << "\nDeaths: " << final_state.stats.deaths << "\nCard types used: " << final_state.stats.cards.size()
+           << "\nCatalogue: " << final_state.catalogue.size()
+           << "\nSkills: " << final_state.stats.skills << "\nBuilt: " << final_state.stats.structures_built
+           << "\nStructures destroyed: " << final_state.stats.structures_destroyed
+           << "\nGPU replay commands: " << replay_commands << "\nGPU replay card plays: " << replay_plays
+           << "\nGPU replay skills: " << replay_skills << "\nLive structures: " << saw_structure
+           << "\nLive shield / poison / scout: " << saw_shield << " / " << saw_poison << " / " << saw_scout
+           << "\nGPU clicks: " << clicks << "\nSubmissions: " << submissions
+           << "\nConstruction skill, unavailable skill, structure picking, catalogue pagination, summon, invalid-action isolation, haste, move, fireball, mana, hand, NPC, result, restart and resize: passed\n";
+    check(bool(report) && bool(snapshot) && bool(replay) && bool(construction), "Could not write game verification evidence");
+    std::cout << "Go sample-game verification passed: summon, haste, move, spell, NPC, combat and result; "
+              << final_state.stats.attacks << " attacks, " << final_state.stats.effects << " effects, " << clicks << " GPU clicks\n";
 }
-*/
-/**
+
+int run(const Options& options) {
+    aho::StandardEngine engine("frontage");
+    auto window = engine.get_window();
+    WindowGuard close{window, window.render_context().commands()};
+    window.resize(1280, 800);
+    Renderer renderer(window);
+    if (!options.verify.empty()) { verify(engine, renderer, options.verify); return 0; }
+    if (!options.verify_engine.empty()) { verify_engine(engine, renderer, options); return 0; }
+    LobbyScene lobby;
+    GameScene game;
+    PveScene pve(options.seed);
+    auto current = SceneID::LOBBY;
+    aho::InputManager inputs(window);
+    auto mouse = inputs.get<aho::input::Mouse>();
+    using Key = aho::input::KeyCode;
+    const auto keys = inputs.get<aho::input::Keys>(Key::ESCAPE, Key::ENTER, Key::R, Key::HOME, Key::F12, Key::W, Key::S, Key::A, Key::D);
+    const auto [escape, enter, reset, home, screenshot, up, down, left, right] = keys->keys;
+    std::optional<aho::ImageReadbackTicket> hover;
+    unsigned hovered = 0;
+    size_t hover_generation = 0, frames = 0;
+    SceneID hover_scene = current;
+    const auto transition = [&](SceneID next) {
+        if (current == SceneID::PVE && next != SceneID::PVE) pve.stop();
+        if (next == SceneID::PVE && current != SceneID::PVE) {
+            renderer.clear(); pve.draw(renderer, 0); renderer.clear(); pve.start();
+        }
+        current = next; hover.reset(); hovered = 0;
+    };
+    if (options.game) transition(SceneID::PVE);
+    else if (options.sandbox) transition(SceneID::LOCAL_GAME);
+    auto previous = std::chrono::steady_clock::now();
+    while (aho::Window::Update() && window && current != SceneID::STOP) {
+        inputs.update();
+        if (current == SceneID::PVE) pve.poll();
+        if (!has_framebuffer(window)) {
+            hover.reset(); hovered = 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            continue;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        const float delta = std::clamp(std::chrono::duration<float>(now - previous).count(), 0.0f, .05f);
+        previous = now;
+        if (hover && hover->ready()) {
+            if (hover_generation == renderer.generation() && hover_scene == current) hovered = read_id(*hover);
+            hover.reset();
+        }
+        bool invalidate = false;
+        if (escape->down()) {
+            if (current == SceneID::PVE) { if (!pve.close_catalogue()) transition(SceneID::LOBBY); }
+            else if (current == SceneID::LOCAL_GAME && game.board().selected()) game.deselect();
+            else transition(current == SceneID::LOBBY ? SceneID::STOP : SceneID::LOBBY);
+            invalidate = true;
+        }
+        if (enter->down() && current == SceneID::LOBBY) { transition(SceneID::PVE); invalidate = true; }
+        if (reset->down() && current == SceneID::PVE) { pve.start(); invalidate = true; }
+        if (current == SceneID::PVE && mouse->right_click()->up()) { pve.activate(action::CANCEL); invalidate = true; }
+        if (current == SceneID::LOCAL_GAME) {
+            if (reset->down()) { game.activate(action::RESET); invalidate = true; }
+            if (home->down()) { game.reset_camera(); invalidate = true; }
+            if (mouse->right_click()->up()) { game.deselect(); invalidate = true; }
+            const float dx = float(right->pressed()) - float(left->pressed());
+            const float dy = float(down->pressed()) - float(up->pressed());
+            const auto wheel = mouse->wheel()->state().value.y.value;
+            if (dx || dy || wheel) {
+                game.pan(-dx * delta * 240, -dy * delta * 240);
+                game.zoom(float(wheel)); invalidate = true;
+            }
+            if (mouse->middle_button()->pressed()) {
+                const auto cursor_delta = mouse->cursor()->delta();
+                const auto [width, height] = renderer.extent();
+                const auto logical = window.window_size();
+                const auto begin = renderer.pixel_to_canvas(0, 0);
+                const auto end = renderer.pixel_to_canvas(float(cursor_delta.value.x.value * width / logical.value.x.value),
+                                                          float(cursor_delta.value.y.value * height / logical.value.y.value));
+                game.pan(end.first - begin.first, end.second - begin.second); invalidate = true;
+            }
+        }
+        if (current == SceneID::STOP) break;
+        if (invalidate) { hover.reset(); hovered = 0; }
+        renderer.clear();
+        scene_for(current, lobby, game, &pve).draw(renderer, hovered);
+        const bool capture = screenshot->down() || (!options.screenshot.empty() && frames + 1 == options.frames);
+        std::optional<PickRequest> request;
+        const auto cursor = mouse->cursor()->state();
+        const auto logical = window.window_size();
+        const auto [width, height] = renderer.extent();
+        if (mouse->cursor()->focused() && logical.value.x.value > 0 && logical.value.y.value > 0) {
+            const double x = cursor.value.x.value * width / logical.value.x.value;
+            const double y = cursor.value.y.value * height / logical.value.y.value;
+            if (x >= 0 && y >= 0 && x < width && y < height && (!hover || mouse->left_click()->up()))
+                request = PickRequest{unsigned(x), unsigned(y), mouse->left_click()->up()};
+            else if (x < 0 || y < 0 || x >= width || y >= height) { hovered = 0; hover.reset(); }
+        }
+        auto result = renderer.render(engine, request, capture);
+        if (!result.submitted) {
+            hover.reset(); hovered = 0;
+            if (has_framebuffer(window)) window.recreate_swapchain();
+            continue;
+        }
+        if (result.pick && request) {
+            if (request->click) {
+                const auto next = scene_for(current, lobby, game, &pve).activate(read_id(*result.pick));
+                if (next != current) transition(next);
+                hover.reset(); hovered = 0;
+            } else {
+                hover = std::move(result.pick);
+                hover_generation = renderer.generation(); hover_scene = current;
+            }
+        }
+        if (result.capture) {
+            const auto path = options.screenshot.empty() ? std::filesystem::path(FRONTAGE_SHADER_DIR).parent_path() / "screenshots/frontage.png" : options.screenshot;
+            save_png(path, result.capture->read());
+            std::cout << "Screenshot saved: " << path.string() << '\n';
+        }
+        ++frames;
+        if (options.frames && frames >= options.frames) break;
+    }
+    return 0;
 }
-*/
+}
+int main(int argc, char** argv) {
+    try {
+        const auto options = parse_options(argc, argv);
+        if (options.help) {
+            std::cout << "frontage_client [--game | --sandbox] [--seed N] [--frames N] [--screenshot PATH]\n"
+                         "frontage_client --verify DIRECTORY\n"
+                         "frontage_client --verify-engine DIRECTORY [--seed N]\n"
+                         "Game: select a card then a highlighted tile; select a unit then move/attack; end turn for NPC.\n"
+                         "R/reset, Esc/back, right click/cancel, F12/screenshot. Sandbox: WASD/middle drag/pan, wheel/zoom, Home/camera.\n";
+            return 0;
+        }
+        return run(options);
+    } catch (const std::exception& error) {
+        std::cerr << "Frontage: " << error.what() << '\n';
+    }
+    return 1;
+}

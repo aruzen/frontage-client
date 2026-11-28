@@ -1,164 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
-    <ProjectConfiguration Include="Debug|Win32">
-      <Configuration>Debug</Configuration>
-      <Platform>Win32</Platform>
-    </ProjectConfiguration>
-    <ProjectConfiguration Include="Release|Win32">
-      <Configuration>Release</Configuration>
-      <Platform>Win32</Platform>
-    </ProjectConfiguration>
-    <ProjectConfiguration Include="Debug|x64">
-      <Configuration>Debug</Configuration>
-      <Platform>x64</Platform>
-    </ProjectConfiguration>
-    <ProjectConfiguration Include="Release|x64">
-      <Configuration>Release</Configuration>
-      <Platform>x64</Platform>
-    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>18.0</VCProjectVersion>
     <ProjectGuid>{4759DA13-6AC7-9B6F-CA86-AEFC4306A033}</ProjectGuid>
-    <Keyword>Win32Proj</Keyword>
+    <Keyword>MakeFileProj</Keyword>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
-    <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <ImportGroup Label="ExtensionSettings">
-  </ImportGroup>
-  <ImportGroup Label="Shared">
-  </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>
-  <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <LinkIncremental>true</LinkIncremental>
+  <PropertyGroup>
+    <FrontageAhoRoot Condition="'$(FrontageAhoRoot)'==''">$(ProjectDir)..\AHO\build\windows-master-sync</FrontageAhoRoot>
+    <FrontageBackendBuild Condition="'$(FrontageBackendBuild)'==''">$(FrontageAhoRoot)\build\vs2026</FrontageBackendBuild>
+    <FrontageGameRoot Condition="'$(FrontageGameRoot)'==''">$(USERPROFILE)\GolandProjects\frontage</FrontageGameRoot>
+    <FrontageCApiDir Condition="'$(FrontageCApiDir)'==''">$(FrontageGameRoot)\build</FrontageCApiDir>
+    <OutDir>$(ProjectDir)build\vs2026\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build\vs2026\native\$(Configuration)\</IntDir>
+    <NMakeBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --target frontage_client -- /m /nologo /v:minimal</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --clean-first --target frontage_client -- /m /nologo /v:minimal</NMakeReBuildCommandLine>
+    <NMakeCleanCommandLine>if exist "$(ProjectDir)build\vs2026\CMakeCache.txt" cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --target clean</NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)frontage_client.exe</NMakeOutput>
+    <NMakeIncludeSearchPath>$(ProjectDir)src;$(ProjectDir)thirdparty;$(ProjectDir)build\vs2026\include;$(FrontageCApiDir);$(FrontageAhoRoot)\AHOLi\AHO\include;$(FrontageAhoRoot)\VSLi\VSL\include;$(FrontageBackendBuild)\_deps\saitekikuukan-src\include;$(FrontageBackendBuild)\_deps\aho_glfw-src\include;$(VULKAN_SDK)\Include;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+    <NMakePreprocessorDefinitions>GLFW_DLL;NOMINMAX;WIN32_LEAN_AND_MEAN;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+    <LocalDebuggerCommand>$(OutDir)frontage_client.exe</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <LinkIncremental>true</LinkIncremental>
-    <IncludePath>C:\Users\user\source\repos\aruzen\frontage-client\thirdparty;$(AHO_HOME)\include;$(VSL_HOME)\include;$(IncludePath)</IncludePath>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <LinkIncremental>true</LinkIncremental>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <LinkIncremental>true</LinkIncremental>
-    <IncludePath>C:\Users\user\source\repos\aruzen\frontage-client\thirdparty;$(AHO_HOME)\include;$(VSL_HOME)\include;$(IncludePath)</IncludePath>
-  </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+  <ItemDefinitionGroup>
     <ClCompile>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <WarningLevel>Level3</WarningLevel>
-    </ClCompile>
-    <Link>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Windows</SubSystem>
-    </Link>
-  </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <ClCompile>
-      <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <WarningLevel>Level3</WarningLevel>
       <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:preprocessor /utf-8 /EHsc %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
-    <Link>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Console</SubSystem>
-      <AdditionalDependencies>"C:\Users\user\source\repos\aruzen\AHO\x64\Debug\VSLi.lib";"C:\Users\user\source\repos\aruzen\AHO\x64\Debug\AHOLi.lib";"$(GLFW)\lib-vc2019\glfw3.lib";"$(VULKAN_SDK)\Lib\Vulkan-1.lib";"$(VULKAN_SDK)\Lib\spirv-cross-cppd.lib";"$(VULKAN_SDK)\Lib\spirv-cross-cored.lib";%(AdditionalDependencies)</AdditionalDependencies>
-    </Link>
-  </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <ClCompile>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <WarningLevel>Level3</WarningLevel>
-    </ClCompile>
-    <Link>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Windows</SubSystem>
-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
-      <OptimizeReferences>true</OptimizeReferences>
-    </Link>
-  </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <ClCompile>
-      <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <WarningLevel>Level3</WarningLevel>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
-    </ClCompile>
-    <Link>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Windows</SubSystem>
-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
-      <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalDependencies>"$(GLFW)\lib-vc2019\glfw3.lib";"$(VULKAN_SDK)\Lib\Vulkan-1.lib";"C:\Users\user\source\repos\aruzen\AHO\x64\Release\\VSLi.lib";"C:\Users\user\source\repos\aruzen\AHO\x64\Release\\AHOLi.lib";"$(VULKAN_SDK)\Lib\spirv-cross-cpp.lib";"$(VULKAN_SDK)\Lib\spirv-cross-core.lib";%(AdditionalDependencies)</AdditionalDependencies>
-    </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="src\drawer\texture.cpp" />
-    <ClCompile Include="src\global.cpp" />
     <ClCompile Include="src\main.cpp" />
-    <ClCompile Include="src\obj\card.cpp" />
-    <ClCompile Include="src\obj\piece.cpp" />
-    <ClCompile Include="src\obj\square.cpp" />
+    <ClCompile Include="src\global.cpp" />
+    <ClCompile Include="src\drawer\texture.cpp" />
     <ClCompile Include="src\resource\image.cpp" />
-    <ClCompile Include="src\resource\mvp.cpp" />
-    <ClCompile Include="src\resource\standard_buffers.cpp" />
-    <ClCompile Include="src\scene\game\game.cpp" />
+    <ClCompile Include="src\resource\artwork.cpp" />
+    <ClCompile Include="src\obj\board.cpp" />
+    <ClCompile Include="src\backend\state.cpp" />
+    <ClCompile Include="src\backend\session.cpp" />
+    <ClCompile Include="src\scene\pve\pve.cpp" />
     <ClCompile Include="src\scene\lobby\lobby.cpp" />
+    <ClCompile Include="src\scene\game\game.cpp" />
     <ClCompile Include="src\utils\bitmap_text.cpp" />
-    <ClCompile Include="src\utils\operators.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\define.hpp" />
-    <ClInclude Include="src\drawer\texture.hpp" />
     <ClInclude Include="src\global.hpp" />
-    <ClInclude Include="src\obj\card.hpp" />
-    <ClInclude Include="src\obj\piece.hpp" />
-    <ClInclude Include="src\obj\square.hpp" />
+    <ClInclude Include="src\drawer\texture.hpp" />
+    <ClInclude Include="src\drawer\render_types.hpp" />
     <ClInclude Include="src\resource\image.hpp" />
-    <ClInclude Include="src\resource\mvp.hpp" />
-    <ClInclude Include="src\resource\standard_buffers.hpp" />
-    <ClInclude Include="src\scene\game\game.hpp" />
-    <ClInclude Include="src\scene\game\snapshot.hpp" />
-    <ClInclude Include="src\scene\lobby\lobby.hpp" />
+    <ClInclude Include="src\resource\artwork.hpp" />
+    <ClInclude Include="src\obj\board.hpp" />
+    <ClInclude Include="src\backend\state.hpp" />
+    <ClInclude Include="src\backend\session.hpp" />
+    <ClInclude Include="src\scene\pve\pve.hpp" />
     <ClInclude Include="src\scene\scene.hpp" />
+    <ClInclude Include="src\scene\lobby\lobby.hpp" />
+    <ClInclude Include="src\scene\game\game.hpp" />
     <ClInclude Include="src\utils\bitmap_text.hpp" />
-    <ClInclude Include="src\utils\operators.hpp" />
-    <ClInclude Include="src\utils\pipeline_helper.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="CMakeLists.txt" />
+    <None Include="CMakePresets.json" />
+    <None Include="cmake\AhoPrebuilt.cmake" />
+    <None Include="cmake\FrontageEngine.cmake" />
+    <None Include="cmake\FrontageCApi.cmake" />
+    <None Include="shaders\client\sprite.vert" />
+    <None Include="shaders\client\sprite.frag" />
+    <None Include="shaders\client\present.frag" />
+    <None Include="README.md" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <ImportGroup Label="ExtensionTargets">
-  </ImportGroup>
 </Project>

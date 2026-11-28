@@ -1,0 +1,7 @@
+Use case: stylized-concept.
+Asset type: square character portrait for Frontage, a tactical fantasy board game, readable on a 64-pixel board tile.
+Primary request: one adult medieval architect and field engineer. A tight head-and-shoulders portrait, cropped just below the collarbones. His face occupies about half the image height. Brass goggles rest on his forehead, leather apron straps are visible over a teal collar, a small rolled-plan case is strapped behind one shoulder. Competent, calm expression.
+Style: polished pixel art for a premium 16-bit tactical RPG, carefully placed crisp square pixel clusters, limited colors, strong silhouette, restrained fine detail. Clearly pixel art rather than a photograph.
+Lighting and palette: warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Dark quiet teal background, no scenery and no other characters.
+Composition: centered large face, entire head visible with a little headroom, shoulders fill the bottom corners. No hands, belt or lower body in frame. Face unobstructed.
+Constraints: no text, no numbers, no logo, no border or card frame, no watermark, no UI. Original fantasy character design.

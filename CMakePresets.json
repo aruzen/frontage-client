@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "windows-vs2026",
+      "displayName": "Frontage / prebuilt AHO / VS 2026",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/build/vs2026",
+      "architecture": "x64",
+      "toolset": "v145",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug;Release",
+        "AHO_ROOT": "${sourceDir}/../AHO/build/windows-master-sync"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-debug", "configurePreset": "windows-vs2026", "configuration": "Debug" },
+    { "name": "windows-release", "configurePreset": "windows-vs2026", "configuration": "Release" }
+  ],
+  "testPresets": [
+    { "name": "windows-debug", "configurePreset": "windows-vs2026", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-release", "configurePreset": "windows-vs2026", "configuration": "Release", "output": { "outputOnFailure": true } }
+  ]
+}

@@ -1,2 +1,70 @@
-.vs/
+# CMake build trees and machine-specific presets
+build/
 out/
+/cmake-build-*/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/Testing/
+/_deps/
+/cmake_install.cmake
+/CTestTestfile.cmake
+/install_manifest.txt
+
+# Visual Studio local state and legacy build directories (including nested projects)
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+ipch/
+x64/
+x86/
+Win32/
+[Dd]ebug/
+[Rr]elease/
+[Rr]elWithDebInfo/
+[Mm]inSizeRel/
+
+# Native binaries, object files and debug databases
+*.exe
+*.dll
+*.obj
+*.o
+*.pdb
+*.idb
+*.ilk
+*.pch
+*.ipch
+*.exp
+
+# RenderDoc captures and local capture settings
+*.rdc
+*.cap
+
+# Python caches and local environments
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Local artwork experiments, model weights and interrupted downloads
+/output/local-art/
+*.safetensors
+*.partial
+*.aria2
+
+# Editor temporary files and Windows metadata
+*.tmp
+*.swp
+*.swo
+*~
+Thumbs.db
+Desktop.ini
+
+# Keep resource/image/generated/ PNGs, metadata and workflows under version control.
+# Keep tools/art/ scripts, prompts and model manifests, plus thirdparty/ headers.
+# Do not blanket-ignore *.bin or *.spv: existing game assets use these extensions.

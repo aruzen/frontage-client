@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "43e75aff-4185-43b9-aeb6-d126056e39d2",
+  "prompt": "An original fantasy illustration. An uninterrupted flat material texture sample, viewed directly from above at very close range. Uniform material fills every edge of the square. No scene, objects, miniature landscape, border or enclosing shape.\nA quiet soft moss and grass carpet viewed directly from above. Broad low-contrast patches of muted olive and deep green, with only a few sparse short grass blades. Flat even ground fills the whole square. No scenery, trees, shrubs, stones, border or horizon.\nSimple clean pixel-art material texture. Large quiet green pixel clusters with very little fine detail. Only muted olive and dark green colors, soft diffuse light. No yellow straw, dense hatching, text, frames or decorative edges. Seamless across all four edges.",
+  "seed": 110432,
+  "width": 1024,
+  "height": 1024,
+  "elapsed_seconds": 4.02,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "An original fantasy illustration. An uninterrupted flat material texture sample, viewed directly from above at very close range. Uniform material fills every edge of the square. No scene, objects, miniature landscape, border or enclosing shape.\nA quiet soft moss and grass carpet viewed directly from above. Broad low-contrast patches of muted olive and deep green, with only a few sparse short grass blades. Flat even ground fills the whole square. No scenery, trees, shrubs, stones, border or horizon.\nSimple clean pixel-art material texture. Large quiet green pixel clusters with very little fine detail. Only muted olive and dark green colors, soft diffuse light. No yellow straw, dense hatching, text, frames or decorative edges. Seamless across all four edges."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 110432
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1024,
+        "height": 1024
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/grass"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "grass_00003_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 1024,
+      "height": 1024
+    },
+    "id": "08d3c014-da49-48c0-93c6-58ff83dd6137"
+  },
+  "sha256": "0837f849ee0d43483e02f4f24539a17c2aad596f600d43afaa3665863d293942",
+  "model_license": "Apache-2.0"
+}

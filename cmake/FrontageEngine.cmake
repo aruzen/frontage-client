@@ -1,0 +1,7 @@
+set(FRONTAGE_ENGINE_ROOT "$ENV{USERPROFILE}/GolandProjects/frontage" CACHE PATH "Go Frontage engine checkout")
+set(FRONTAGE_JSON_INCLUDE_DIR "${AHO_BUILD_DIR}/_deps/aho_tinygltf-src" CACHE PATH "Directory containing an amalgamated nlohmann json.hpp")
+if(NOT EXISTS "${FRONTAGE_JSON_INCLUDE_DIR}/json.hpp")
+    message(FATAL_ERROR "Set FRONTAGE_JSON_INCLUDE_DIR to a directory containing an amalgamated json.hpp")
+endif()
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/include")
+configure_file("${FRONTAGE_JSON_INCLUDE_DIR}/json.hpp" "${CMAKE_CURRENT_BINARY_DIR}/include/frontage_json.hpp" COPYONLY)

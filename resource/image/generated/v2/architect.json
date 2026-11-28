@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "bdd0307d-64ab-421b-b388-71f55dfc44a4",
+  "prompt": "Use case: stylized-concept.\nAsset type: square character portrait for Frontage, a tactical fantasy board game, readable on a 64-pixel board tile.\nPrimary request: one adult medieval architect and field engineer. A tight head-and-shoulders portrait, cropped just below the collarbones. His face occupies about half the image height. Brass goggles rest on his forehead, leather apron straps are visible over a teal collar, a small rolled-plan case is strapped behind one shoulder. Competent, calm expression.\nStyle: polished pixel art for a premium 16-bit tactical RPG, carefully placed crisp square pixel clusters, limited colors, strong silhouette, restrained fine detail. Clearly pixel art rather than a photograph.\nLighting and palette: warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Dark quiet teal background, no scenery and no other characters.\nComposition: centered large face, entire head visible with a little headroom, shoulders fill the bottom corners. No hands, belt or lower body in frame. Face unobstructed.\nConstraints: no text, no numbers, no logo, no border or card frame, no watermark, no UI. Original fantasy character design.",
+  "seed": 110401,
+  "width": 1024,
+  "height": 1024,
+  "elapsed_seconds": 4.07,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "Use case: stylized-concept.\nAsset type: square character portrait for Frontage, a tactical fantasy board game, readable on a 64-pixel board tile.\nPrimary request: one adult medieval architect and field engineer. A tight head-and-shoulders portrait, cropped just below the collarbones. His face occupies about half the image height. Brass goggles rest on his forehead, leather apron straps are visible over a teal collar, a small rolled-plan case is strapped behind one shoulder. Competent, calm expression.\nStyle: polished pixel art for a premium 16-bit tactical RPG, carefully placed crisp square pixel clusters, limited colors, strong silhouette, restrained fine detail. Clearly pixel art rather than a photograph.\nLighting and palette: warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Dark quiet teal background, no scenery and no other characters.\nComposition: centered large face, entire head visible with a little headroom, shoulders fill the bottom corners. No hands, belt or lower body in frame. Face unobstructed.\nConstraints: no text, no numbers, no logo, no border or card frame, no watermark, no UI. Original fantasy character design."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 110401
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1024,
+        "height": 1024
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/architect"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "architect_00002_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 1024,
+      "height": 1024
+    },
+    "id": "e08fb5a2-f8a6-4d14-9e54-0fd459d8242f"
+  },
+  "sha256": "aed3268cecd621f3484c1055b5841c34b554bf4eff03577675ef556d3625b3a0",
+  "model_license": "Apache-2.0"
+}

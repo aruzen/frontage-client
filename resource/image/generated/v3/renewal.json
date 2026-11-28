@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "e33cea6c-dd14-4130-991a-a2b46ba43f38",
+  "prompt": "An original fantasy illustration. One large isolated spell motif drawn directly on a flat uninterrupted dark teal background. The background extends all the way to every edge. Just the motif and empty background, no enclosing decoration or container.\nAn open circular spiral made entirely of three fresh green leaves and a luminous turquoise breeze, with gentle golden healing sparks in the empty center. Only leaves, wind and sparks, no human figure or silhouette.\nPolished pixel art for a premium 16-bit tactical fantasy RPG. Crisp square pixel clusters and deliberate limited colors, strong readable silhouette, restrained fine detail. Warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Original fantasy designs. No text, numbers, logos, watermarks, borders, card frames or UI.",
+  "seed": 110426,
+  "width": 1024,
+  "height": 1024,
+  "elapsed_seconds": 4.14,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "An original fantasy illustration. One large isolated spell motif drawn directly on a flat uninterrupted dark teal background. The background extends all the way to every edge. Just the motif and empty background, no enclosing decoration or container.\nAn open circular spiral made entirely of three fresh green leaves and a luminous turquoise breeze, with gentle golden healing sparks in the empty center. Only leaves, wind and sparks, no human figure or silhouette.\nPolished pixel art for a premium 16-bit tactical fantasy RPG. Crisp square pixel clusters and deliberate limited colors, strong readable silhouette, restrained fine detail. Warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Original fantasy designs. No text, numbers, logos, watermarks, borders, card frames or UI."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 110426
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1024,
+        "height": 1024
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/renewal"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "renewal_00002_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 1024,
+      "height": 1024
+    },
+    "id": "b4f1086b-d311-4c25-b413-4f0d8e892e43"
+  },
+  "sha256": "d215019e6163fd154136f45a3040fae6ab719e1e3ca9fb4f9bffe75f731e049e",
+  "model_license": "Apache-2.0"
+}

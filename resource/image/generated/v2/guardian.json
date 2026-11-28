@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "af5e41c9-a222-43c7-98b3-2e6e857bacb7",
+  "prompt": "Asset for Frontage, a tactical fantasy board game. Square tight head-and-shoulders portrait for a 64-pixel board tile. Crop just below the collarbones. Face occupies about half the image height, entire head visible with a little headroom, shoulders fill bottom corners. No hands, belt or lower body in frame. Face unobstructed. Dark quiet teal backdrop, no scenery or other characters.\nOne ancient stone guardian, chest-up portrait. Broad moss-covered stone shoulders, simple angular carved face, glowing amber eyes, a few ancient golden geometric marks. Noble protective presence, chunky stone silhouette.\nPolished pixel art for a premium 16-bit tactical fantasy RPG. Crisp square pixel clusters and deliberate limited colors, strong readable silhouette, restrained fine detail. Warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Original fantasy designs. No text, numbers, logos, watermarks, borders, card frames or UI.",
+  "seed": 110404,
+  "width": 1024,
+  "height": 1024,
+  "elapsed_seconds": 4.03,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "Asset for Frontage, a tactical fantasy board game. Square tight head-and-shoulders portrait for a 64-pixel board tile. Crop just below the collarbones. Face occupies about half the image height, entire head visible with a little headroom, shoulders fill bottom corners. No hands, belt or lower body in frame. Face unobstructed. Dark quiet teal backdrop, no scenery or other characters.\nOne ancient stone guardian, chest-up portrait. Broad moss-covered stone shoulders, simple angular carved face, glowing amber eyes, a few ancient golden geometric marks. Noble protective presence, chunky stone silhouette.\nPolished pixel art for a premium 16-bit tactical fantasy RPG. Crisp square pixel clusters and deliberate limited colors, strong readable silhouette, restrained fine detail. Warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Original fantasy designs. No text, numbers, logos, watermarks, borders, card frames or UI."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 110404
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1024,
+        "height": 1024
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/guardian"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "guardian_00001_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 1024,
+      "height": 1024
+    },
+    "id": "a6b3c6f0-03d6-4782-8f85-d92fb93579d3"
+  },
+  "sha256": "5574670fdb047ad313b07cbb0b234e43a762be9542ffd80e2470cc4692965e39",
+  "model_license": "Apache-2.0"
+}

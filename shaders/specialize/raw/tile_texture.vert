@@ -1,4 +1,5 @@
 #version 450
+#extension GL_EXT_debug_printf : enable
 
 layout(location = 0) in vec2 inPosition;
 // | 状態 4bit | テクスチャインデックス 8bit | 空き(拡張領域) 4bit | ID 12bit |
@@ -42,6 +43,8 @@ const vec2 TEXCOORD[4] = {
 };
 
 void main() {
+    debugPrintfEXT("state : %d \n", instanceState.x);
+
     gl_Position = ubo.proj * ubo.view * model * vec4(inPosition + TEXCOORD[gl_VertexIndex % 4] * 0.001, 0.0, 1.0);
     // gl_Position = model * vec4(inPosition, 0.0, 1.0);
     // gl_Position = vec4(inPosition, 0.0, 1.0);

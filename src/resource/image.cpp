@@ -1,229 +1,73 @@
-//
-// Created by morimoto_hibiki on 2025/12/15.
-//
-
 #include "image.hpp"
-#include <AHO/pipeline/layouts.hpp>
-#include <utility>
+#include <AHO/image_readback.hpp>
+#include <AHO/x/command/texture_update.hpp>
+#include <AHO/x/resource/typed_texture.hpp>
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
-#include <ranges>
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <stdexcept>
 
-Image::Context Image::make_context(std::optional<aho::StandardEngine> e) {
-    if (not e.has_value())
-        throw std::runtime_error("error: You must init Image::make_context.");
-    auto engine = e.value();
-    return Image::Context{
-            .engine = engine,
-            .texture_binding_layout = vsl::graphic_resource::BindingLayout(
-                    engine._data->logical_device, {
-                            aho::pipeline::getBindingPoint(aho::pipeline::ResourceName::Texture)
-                    }),
-            .texture_pool = engine._data->graphic_resource_manager->make(
-                    std::map<vsl::graphic_resource::Type, size_t>{
-                            {vsl::graphic_resource::Type::CombinedImageSampler, 100}
-                    })
+namespace frontage {
+Image::Image(const aho::RenderContext& context, const std::filesystem::path& file)
+    : _descriptor(context.device(), context.descriptor_manager()) {
+    // Reading bytes via filesystem::path also supports Japanese filenames on Windows.
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream) throw std::runtime_error("Cannot open image: " + file.string());
+    const std::vector<unsigned char> encoded((std::istreambuf_iterator<char>(stream)), {});
+    if (encoded.empty() || encoded.size() > size_t(std::numeric_limits<int>::max()))
+        throw std::runtime_error("Invalid image file: " + file.string());
+    int width = 0, height = 0, channels = 0;
+    std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+        stbi_load_from_memory(encoded.data(), int(encoded.size()), &width, &height, &channels, STBI_rgb_alpha), stbi_image_free);
+    if (!pixels || width <= 0 || height <= 0)
+        throw std::runtime_error("Cannot decode image: " + file.string());
+    upload(context, unsigned(width), unsigned(height), {pixels.get(), size_t(width) * height * 4});
+}
+Image::Image(const aho::RenderContext& context, const utils::Bitmap& bitmap)
+    : _descriptor(context.device(), context.descriptor_manager()) {
+    if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.pixels.size() != size_t(bitmap.width) * bitmap.height)
+        throw std::invalid_argument("Invalid text bitmap");
+    std::vector<unsigned char> rgba(bitmap.pixels.size() * 4, 255);
+    for (size_t i = 0; i < bitmap.pixels.size(); ++i) rgba[i * 4 + 3] = bitmap.pixels[i];
+    upload(context, unsigned(bitmap.width), unsigned(bitmap.height), rgba);
+}
+Image::Image(const aho::RenderContext& context, unsigned width, unsigned height, std::span<const unsigned char> rgba)
+    : _descriptor(context.device(), context.descriptor_manager()) {
+    upload(context, width, height, rgba);
+}
+void Image::upload(const aho::RenderContext& context, unsigned width, unsigned height, std::span<const unsigned char> rgba) {
+    if (!width || !height || rgba.size() != size_t(width) * height * 4)
+        throw std::invalid_argument("RGBA upload size does not match image dimensions");
+    _width = width; _height = height;
+    _sampler = vsl::Sampler(context.device(), vsl::SamplingMode::LINEAR, vsl::EdgeMode::CLAMP_TO_EDGE);
+    _texture.emplace(context.device(), width, height, vsl::data_format::SRGB8_RGBA);
+    aho::resource::Buffer<aho::resource::BufferType::GENERAL> pixels;
+    pixels.assign(std::as_bytes(rgba));
+    auto phase = context.commands().start_phase<vsl::ComputePhase>();
+    phase << _texture->update(pixels);
+    const auto completion = phase.completion();
+    if (phase.submit() != vsl::ComputePhase::SubmitResult::SUCCESS || !completion.wait())
+        throw std::runtime_error("Texture upload did not complete");
+    _descriptor.write<0>(aho::x::resource::typed_texture(*_texture, _sampler));
+}
+void save_png(const std::filesystem::path& path, const aho::ImagePixels& pixels) {
+    if (pixels.format != vsl::data_format::SRGB8_RGBA && pixels.format != vsl::data_format::UNSIGNED_NORMALIZED8_RGBA)
+        throw std::invalid_argument("PNG export expects RGBA8 pixels");
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) throw std::runtime_error("Cannot create screenshot: " + path.string());
+    const auto write = [](void* output, void* bytes, int count) {
+        static_cast<std::ofstream*>(output)->write(static_cast<const char*>(bytes), count);
     };
+    if (!stbi_write_png_to_func(write, &stream, int(pixels.width), int(pixels.height), 4, pixels.bytes.data(), int(pixels.row_stride)) || !stream)
+        throw std::runtime_error("Cannot write screenshot: " + path.string());
 }
-
-std::optional<Image::Context>& Image::init_contxt(std::optional<aho::StandardEngine> engine, bool clean) {
-    static std::optional<Image::Context> context = make_context(engine);
-    if (clean)
-        context.reset();
-    return context;
-}
-
-Image::Context& Image::get_context() {
-    return init_contxt().value();
-}
-
-Image::Image(const std::string &name, const std::string &file_path) : name(name) {
-    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
-    update(file_path);
-}
-
-Image::Image(const std::string &name, size_t width, size_t height, size_t channel, unsigned char *buf) : name(name) {
-    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
-    update(width, height, channel, buf);
-}
-
-Image::Image(const std::string &name, utils::Bitmap bitmap) : name(name) {
-    sampler = vsl::Sampler(Image::Image::get_context().engine._data->logical_device);
-    update(bitmap);
-}
-
-void Image::update(const std::string &file_path) {
-    using namespace vsl;
-    using namespace aho;
-    auto &engine_data = Image::get_context().engine._data;
-
-    std::filesystem::path path(vsl::expand_environments(file_path));
-    loggingln(path);
-
-    int texWidth = 0, texHeight = 0, texChannels = 0;
-    stbi_uc *pixels = stbi_load(path.string().c_str(),
-                                &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
-    update(static_cast<size_t>(texWidth), static_cast<size_t>(texHeight),
-           static_cast<size_t>(texChannels), pixels);
-    stbi_image_free(pixels);
-}
-
-void Image::update(const utils::Bitmap &bitmap) {
-    update(static_cast<size_t>(bitmap.width), static_cast<size_t>(bitmap.height), 1,
-           const_cast<unsigned char *>(bitmap.pixels.data()));
-}
-
-void Image::update(size_t width, size_t height, size_t channel, unsigned char *buf) {
-    using namespace vsl;
-    using namespace aho;
-    this->width = width;
-    this->channel = channel;
-    this->height = height;
-
-    auto &engine_data = Image::Image::get_context().engine._data;
-
-    image = vsl::Image<ImageType::TransferDst | ImageType::Sampled>(engine_data->logical_device, width, height,
-                                                                    channel == 1 ? vsl::data_format::Srgb8R
-                                                                                 : vsl::data_format::Srgb8RGBA);
-    {
-        auto in_flight = Image::Image::get_context().engine.boot_window->_data2->in_flight;
-        StagingBuffer<> staging_buf(engine_data->logical_device, width * height * channel);
-        auto data = staging_buf.data();
-        memcpy(data.data, buf, width * height * channel);
-        {
-            auto phase = engine_data->command_manager.startPhase<ComputePhase>(std::nullopt, std::nullopt, in_flight);
-            phase << command::ChangeImageBarrier(image, ImageLayout::Undefined,
-                                                 ImageLayout::TransferDstOptimal);
-            phase << command::CopyBufferToImage(image, &staging_buf, ImageLayout::TransferDstOptimal);
-            phase << command::ChangeImageBarrier(image, ImageLayout::TransferDstOptimal,
-                                                 ImageLayout::ShaderReadOnlyOptimal);
-        }
-        in_flight.wait();
-    }
-    const auto &[ok, resource] = Image::Image::get_context().texture_pool
-            .bind(Image::Image::get_context().texture_binding_layout);
-    if (!ok) {
-        vsl::loggingln("texture bind failed.");
-        throw std::runtime_error("texture bind failed.");
-    }
-    this->resource = resource;
-    this->resource.update(image, sampler, 0, vsl::graphic_resource::Type::CombinedImageSampler);
-}
-
-aho::d2::VectorI Image::size() {
-    return {(int) width, (int) height};
-}
-
-ImageArray::ImageArray(const std::string &name, std::initializer_list<std::string> file) : name(std::move(name)) {
-    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
-    update(file);
-}
-
-ImageArray::ImageArray(const std::string &name, std::initializer_list<utils::Bitmap> bitmap) : name(std::move(name)) {
-    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
-    update(bitmap);
-}
-
-ImageArray::ImageArray(const std::string &name, size_t width, size_t height, size_t channel, size_t count,
-                       std::initializer_list<unsigned char *> bufs) : name(std::move(name)) {
-    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
-    update(width, height, channel, count, bufs);
-}
-
-void ImageArray::update(std::initializer_list<std::string> file_names) {
-    using namespace vsl;
-    using namespace aho;
-    auto &engine_data = ::Image::get_context().engine._data;
-
-    int texWidth = 0, texHeight = 0, texChannels = 0;
-    std::vector<stbi_uc *> images;
-    images.reserve(file_names.size());
-    for (const auto &file_path: file_names) {
-        std::filesystem::path path(vsl::expand_environments(file_path));
-        loggingln(path);
-
-        int texWidthTmp = 0, texHeightTmp = 0, texChannelsTmp = 0;
-        stbi_uc *pixels = stbi_load(path.string().c_str(),
-                                    &texWidthTmp, &texHeightTmp, &texChannelsTmp, STBI_rgb_alpha);
-        if (texWidth == 0) {
-            texWidth = texWidthTmp;
-            texHeight = texHeightTmp;
-            texChannels = texChannelsTmp;
-        } else if (texWidth != texWidthTmp || texHeight != texHeightTmp || texChannels != texChannelsTmp) {
-            loggingln("warning : ImageArray don't support difference size image.");
-        }
-        images.push_back(pixels);
-    }
-    update(static_cast<size_t>(texWidth), static_cast<size_t>(texHeight),
-           static_cast<size_t>(texChannels), file_names.size(), images);
-    for (auto i: images)
-        stbi_image_free(i);
-}
-
-void ImageArray::update(std::vector<utils::Bitmap> bitmaps) {
-    update(static_cast<size_t>(bitmaps[0].width), static_cast<size_t>(bitmaps[0].height), 1, bitmaps.size(),
-           bitmaps
-           | std::views::transform([](auto a) { return a.pixels.data(); })
-           | std::ranges::to<std::vector<unsigned char *>>());
-}
-
-void ImageArray::update(size_t width, size_t height, size_t channel, size_t count,
-                        std::vector<unsigned char *> bufs) {
-    using namespace vsl;
-    using namespace aho;
-    this->width = width;
-    this->channel = channel;
-    this->height = height;
-
-    auto &engine_data = ::Image::Image::get_context().engine._data;
-
-    image = vsl::Image<ImageType::TransferDst | ImageType::Sampled>(engine_data->logical_device, width, height,
-                                                                    channel == 1 ? vsl::data_format::Srgb8R
-                                                                                 : vsl::data_format::Srgb8RGBA,
-                                                                    bufs.size());
-    std::vector<StagingBuffer<>> staging_bufs;
-    for (std::uint32_t i = 0; i < count; i++) {
-        staging_bufs.emplace_back(engine_data->logical_device, width * height * channel);
-        auto data = staging_bufs[i].data();
-        memcpy(data.data, bufs[i], width * height * channel);
-    }
-
-    auto in_flight = ::Image::Image::get_context().engine.boot_window->_data2->in_flight;
-    {
-        auto phase = engine_data->command_manager.startPhase<ComputePhase>(std::nullopt, std::nullopt, in_flight);
-        phase << command::ChangeImageBarrier(image, ImageLayout::Undefined,
-                                             ImageLayout::TransferDstOptimal);
-        for (std::uint32_t i = 0; i < count; i++) {
-            phase << command::CopyBufferToArrayImage(image, &staging_bufs[i], ImageLayout::TransferDstOptimal, i);
-        }
-        phase << command::ChangeImageBarrier(image, ImageLayout::TransferDstOptimal,
-                                             ImageLayout::ShaderReadOnlyOptimal);
-    }
-    in_flight.wait();
-    const auto &[ok, resource] = ::Image::Image::get_context().texture_pool
-            .bind(::Image::Image::get_context().texture_binding_layout);
-    if (!ok) {
-        vsl::loggingln("texture bind failed.");
-        throw std::runtime_error("texture bind failed.");
-    }
-    this->resource = resource;
-    this->resource.update(image, sampler, 0, vsl::graphic_resource::Type::CombinedImageSampler);
-}
-
-void ImageArray::update(const std::string &file_name) {
-    // TODO
-    throw std::runtime_error("未実装");
-}
-
-void ImageArray::update(const utils::Bitmap &bitmap) {
-    // TODO
-    throw std::runtime_error("未実装");
-}
-
-void ImageArray::update(size_t width, size_t height, size_t channel, size_t target, unsigned char *buf) {
-    // TODO
-    throw std::runtime_error("未実装");
-}
-
-aho::d2::VectorI ImageArray::size() {
-    return {(int) width, (int) height};
 }

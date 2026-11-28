@@ -1,17 +1,11 @@
-//
-// Created by morimoto_hibiki on 2025/12/27.
-//
+#pragma once
+#include <filesystem>
+#include <string_view>
 
-#ifndef FRONTAGE_CLIENT_GLOBAL_HPP
-#define FRONTAGE_CLIENT_GLOBAL_HPP
-
-#include <AHO/aho.hpp>
-
-struct GlobalContext {
-    vsl::Viewport viewport;
-    vsl::Scissor scissor;
-    vsl::PipelineLayout base_layout;
-};
-
-
-#endif //FRONTAGE_CLIENT_GLOBAL_HPP
+namespace frontage {
+inline constexpr float CANVAS_WIDTH = 1280;
+inline constexpr float CANVAS_HEIGHT = 800;
+std::filesystem::path utf8_path(std::string_view value);
+std::filesystem::path asset_path(std::string_view relative);
+std::filesystem::path shader_path(std::string_view relative);
+}

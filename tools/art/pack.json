@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "revision": "v2",
+  "style": "Polished pixel art for a premium 16-bit tactical fantasy RPG. Crisp square pixel clusters and deliberate limited colors, strong readable silhouette, restrained fine detail. Warm amber rim light, muted bronze and parchment highlights, deep teal shadows. Original fantasy designs. No text, numbers, logos, watermarks, borders, card frames or UI.",
+  "portraits": [
+    {"key": "architect", "seed": 110401, "prompt_file": "prompts/architect-v2.txt"},
+    {"key": "soldier", "seed": 110402, "subject": "One adult human frontline soldier, chest-up portrait. Weathered bronze helmet and shoulder armor, dark teal cloak, leather straps, small shield edge visible. Calm determined face, sword hilt beside the shoulder."},
+    {"key": "archer", "seed": 110403, "subject": "One adult forest archer, chest-up portrait. Leaf-green hood and cloak, wooden bow beside the shoulder, quiver on the back, copper clasp. Alert face unobstructed, elegant practical woodland clothing."},
+    {"key": "guardian", "seed": 110404, "subject": "One ancient stone guardian, chest-up portrait. Broad moss-covered stone shoulders, simple angular carved face, glowing amber eyes, a few ancient golden geometric marks. Noble protective presence, chunky stone silhouette."},
+    {"key": "scout", "seed": 110405, "subject": "One adult agile ranger scout, chest-up portrait. Short silver hair, dark leather hood pushed back, teal scarf, light bronze goggles at the collar, feather clasp. Sharp observant eyes and a nimble silhouette."},
+    {"key": "cleric", "seed": 110406, "subject": "One adult dawn cleric. Ivory robes with worn gold trim and a teal mantle, warm healing light around the collar. Gentle resolute expression and a simple sun-shaped clasp."},
+    {"key": "sage", "seed": 110407, "subject": "One elderly star-reading scholar. Silver hair and short beard, midnight teal robes, brass star-shaped brooch, the edge of an illuminated book at the bottom of the portrait. Intelligent kind eyes and subtle floating amber sparks."}
+  ],
+  "icons": [
+    {"key": "fireball", "seed": 110410, "subject": "A single blazing orange fire orb with a short curling tail of golden flame."},
+    {"key": "heal", "seed": 110411, "revision": "v4", "plain_canvas": true, "subject": "One large luminous emerald water droplet floating above two small turquoise water ripples, surrounded by five soft golden healing sparks. A simple clear emblem made only of water and light, with no architecture, letters or symbols."},
+    {"key": "rally", "seed": 110412, "subject": "A raised golden war banner with a radiant burst behind it, symbolizing courage."},
+    {"key": "storm", "seed": 110413, "revision": "v3", "plain_canvas": true, "subject": "A powerful spiral of orange fire with several distinct glowing embers, a firestorm spell."},
+    {"key": "insight", "seed": 110414, "subject": "An open ancient book with two luminous parchment pages and a bright gold star above it."},
+    {"key": "drain", "seed": 110415, "subject": "A curling violet soul wisp flowing from a dark orb into a small glowing turquoise crystal."},
+    {"key": "haste", "seed": 110416, "revision": "v3", "plain_canvas": true, "subject": "A single ivory feather swept forward by two clear golden arcs of wind, a speed spell."},
+    {"key": "freeze", "seed": 110417, "subject": "One large faceted pale blue ice crystal with a sharp white highlight and delicate frost."},
+    {"key": "blink", "seed": 110418, "subject": "Two small luminous blue-violet portal rings connected by a short arc of pale starlight."},
+    {"key": "poison", "seed": 110419, "revision": "v3", "plain_canvas": true, "subject": "A single diagonal arrow with a vivid emerald poison droplet hanging from its metal arrowhead."},
+    {"key": "barrier", "seed": 110420, "subject": "A sturdy translucent azure magical shield with a warm gold rim and three subtle luminous facets."},
+    {"key": "weaken", "seed": 110421, "subject": "A cracked dark iron gauntlet wrapped in a fading violet aura, a weakening curse."},
+    {"key": "chain_lightning", "seed": 110422, "revision": "v3", "plain_canvas": true, "subject": "One clear branching chain of bright blue-white lightning linking three small amber sparks."},
+    {"key": "recall", "seed": 110423, "subject": "A small spectral warrior silhouette being gently drawn into a curling turquoise return portal."},
+    {"key": "sacrifice", "seed": 110424, "revision": "v3", "plain_canvas": true, "subject": "A ruby crystal dissolving into a ring of warm red and gold magical energy, an abstract ritual with no blood."},
+    {"key": "blizzard", "seed": 110425, "subject": "A swirling pale blue snowstorm with one large crisp snowflake at the center."},
+    {"key": "renewal", "seed": 110426, "revision": "v3", "plain_canvas": true, "subject": "An open circular spiral made entirely of three fresh green leaves and a luminous turquoise breeze, with gentle golden healing sparks in the empty center. Only leaves, wind and sparks, no human figure or silhouette."},
+    {"key": "recharge", "seed": 110427, "subject": "Two bright blue mana crystals with a small golden ribbon of energy circulating between them."}
+  ],
+  "other": [
+    {"key": "card.core", "file": "core", "seed": 110430, "kind": "icon", "subject": "A sturdy ancient stone pedestal holding one large brilliant amber crystal, a magical fortress core. The crystal is the dominant shape."},
+    {"key": "structure.barricade", "file": "barricade", "seed": 110431, "kind": "icon", "subject": "One compact medieval defensive barricade of three chunky stone courses, a few wooden braces and small bronze fittings. Front view, clearly a wall rather than a living character."},
+    {"key": "tile.grass", "file": "grass", "seed": 110432, "kind": "tile", "revision": "v4", "plain_canvas": true, "subject": "A quiet soft moss and grass carpet viewed directly from above. Broad low-contrast patches of muted olive and deep green, with only a few sparse short grass blades. Flat even ground fills the whole square. No scenery, trees, shrubs, stones, border or horizon.", "style": "Simple clean pixel-art material texture. Large quiet green pixel clusters with very little fine detail. Only muted olive and dark green colors, soft diffuse light. No yellow straw, dense hatching, text, frames or decorative edges. Seamless across all four edges."},
+    {"key": "tile.sand", "file": "sand", "seed": 110433, "kind": "tile", "subject": "Quiet top-down weathered sandstone ground texture, muted ochre and warm slate colors, subtle small cracks and a few dust flecks. Even surface, no objects, no horizon, no perspective or border. Low contrast so game pieces remain readable."},
+    {"key": "title", "file": "title", "seed": 110434, "kind": "scene", "revision": "v3", "plain_canvas": true, "width": 1280, "height": 800, "subject": "A wide atmospheric fantasy river valley at dawn. A small ancient citadel and a glowing amber crystal tower stand on a rocky hill at the far right, with teal mist, distant layered mountains and winding water below. The left half contains quiet dark mist and broad open sky. A single uninterrupted scenic painting with a sense of scale. No people, text, panels or overlays."}
+  ]
+}

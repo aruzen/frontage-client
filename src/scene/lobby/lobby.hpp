@@ -1,27 +1,12 @@
-//
-// Created by morimoto_hibiki on 2025/12/19.
-//
-
-#ifndef FRONTAGE_CLIENT_LOBBY_HPP
-#define FRONTAGE_CLIENT_LOBBY_HPP
-
-#include <AHO/aho.hpp>
+#pragma once
 #include "../scene.hpp"
-#include "../../resource/image.hpp"
 
+namespace frontage {
 class LobbyScene : public Scene {
-    struct Data {
-        aho::StandardEngine engine;
-        GlobalContext *gctx;
-        Image title_back, title_logo, title_frame, start_frame, start_font;
-    };
-    std::optional<Data> data;
 public:
-    void load(aho::StandardEngine e, GlobalContext& gctx) override;
-
-    void unload() override;
-
-    SceneID transfer() override;
+    static constexpr Rect START_BUTTON{122, 442, 448, 60};
+    static constexpr Rect SANDBOX_BUTTON{122, 520, 448, 48};
+    void draw(Renderer& renderer, unsigned hovered) override;
+    SceneID activate(unsigned id) override;
 };
-
-#endif //FRONTAGE_CLIENT_LOBBY_HPP
+}

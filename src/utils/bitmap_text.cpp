@@ -12,7 +12,7 @@ namespace utils {
 
 namespace {
 
-std::vector<unsigned char> ReadFile(const std::string &path) {
+std::vector<unsigned char> ReadFile(const std::filesystem::path &path) {
     std::ifstream ifs(path, std::ios::binary);
     return std::vector<unsigned char>((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
 }
@@ -52,7 +52,7 @@ std::vector<uint32_t> Utf8ToCodepoints(const std::string &s) {
 
 } // namespace
 
-bool RenderTextBitmap(const std::string &font_path, const std::string &text, float pixel_height,
+bool RenderTextBitmap(const std::filesystem::path &font_path, const std::string &text, float pixel_height,
                       Bitmap &out, int padding, std::string *err) {
     out = Bitmap{};
     auto font_data = ReadFile(font_path);

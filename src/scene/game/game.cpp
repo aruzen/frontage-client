@@ -1,310 +1,123 @@
-//
-// Created by morimoto_hibiki on 2025/12/19.
-//
-
-#include <AHO/aho.hpp>
-
 #include "game.hpp"
-#include "../../utils/pipeline_helper.hpp"
-#include "../../drawer/texture.hpp"
-#include "../../utils/operators.hpp"
-#include "../../resource/standard_buffers.hpp"
-#include "../../define.hpp"
+#include "../../global.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
 
-#include <tuple>
-#include <span>
+namespace frontage {
+namespace {
+const std::array<std::string, 4> ART{
+    "image/piece/少年グルーシャ.png", "image/piece/旗将炎猿・ドモルドス.png",
+    "image/piece/爛漫に咲く花・姫百子.png", "image/piece/生まれたばかりの灯・ベビードレイク.png"};
+const std::array<std::string, 4> NAMES{"少年グルーシャ", "旗将炎猿・ドモルドス", "爛漫に咲く花・姫百子", "ベビードレイク"};
+constexpr Color GOLD{.96f, .70f, .29f, 1};
+constexpr Color MUTED{.43f, .55f, .58f, 1};
+constexpr Color BLUE{.18f, .58f, .75f, 1};
+constexpr Color RED{.86f, .34f, .20f, 1};
+std::string coordinate(unsigned cell) {
+    return std::string(1, char('A' + cell % Board::SIZE)) + std::to_string(cell / Board::SIZE + 1);
+}
+}
+std::pair<float, float> GameScene::cell_center(unsigned cell) const {
+    const float step = 76 * _zoom;
+    return {466 + _pan_x + (float(cell % Board::SIZE) - 3) * step,
+            411 + _pan_y + (float(cell / Board::SIZE) - 3) * step};
+}
+void GameScene::pan(float dx, float dy) {
+    _pan_x = std::clamp(_pan_x + dx, -220.0f, 220.0f);
+    _pan_y = std::clamp(_pan_y + dy, -180.0f, 180.0f);
+}
+void GameScene::zoom(float wheel) { _zoom = std::clamp(_zoom * std::exp(wheel * .09f), .65f, 1.55f); }
+void GameScene::reset_camera() { _zoom = 1; _pan_x = 0; _pan_y = 0; }
+void GameScene::draw(Renderer& r, unsigned hovered) {
+    r.fill({0, 0, CANVAS_WIDTH, CANVAS_HEIGHT}, {.018f, .030f, .039f, 1});
+    r.fill({0, 0, CANVAS_WIDTH, 74}, {.025f, .043f, .052f, 1});
+    r.fill({0, 73, CANVAS_WIDTH, 1}, {.19f, .23f, .22f, 1});
+    r.text("frontage", 31, 11, 50, GOLD, 0, false, true);
+    r.text("LOCAL  /  配置サンドボックス", 264, 27, 20, {.62f, .69f, .68f, 1});
+    r.button(BACK_BUTTON, "タイトルへ", action::BACK, hovered);
 
-void GameScene::load(aho::StandardEngine e, GlobalContext &gctx) {
-    using namespace vsl;
-    using namespace aho;
-
-    auto &device = e._data->logical_device;
-    auto &command_manager = e._data->command_manager;
-    auto &swapchain = e.boot_window->_data2->swapchain;
-
-    X x(1.0f / (board_size + 1));
-    Y y(1.0f / (board_size + 1));
-    std::array<d2::PointF, 4> vertices = {
-            d2::PointF{-x - y},
-            {-x + y},
-            {x + y},
-            {x - y},
-    };
-
-    for (auto v: vertices)
-        std::cout << v.value << std::endl;
-
-    IDPickingRenderPass picking_render_pass{swapchain};
-    auto pick_base =  gctx.base_layout.copy().add(pipeline_layout::IDPicking());
-
-    auto convert_per_instance = [](auto &generated) {
-        if (generated.vertex_input->definitions.size() < 3) {
-            loggingln("error: tile_texture vertex input");
-            return;
+    r.fill({32, 96, 868, 650}, {.026f, .044f, .048f, 1});
+    r.outline({32, 96, 868, 650}, {.12f, .19f, .19f, 1});
+    r.text("THE FIELD", 54, 108, 18, MUTED, 0, false, true);
+    r.text("7 x 7", 815, 108, 18, MUTED, 0, false, true);
+    const float step = 76 * _zoom;
+    const float side = step - 3;
+    const auto& sand = r.image("image/tile/maptile_sabaku.png");
+    const auto& grass = r.image("image/tile/maptile_sogen_hana.png");
+    for (unsigned cell = 0; cell < Board::CELLS; ++cell) {
+        const auto [x, y] = cell_center(cell);
+        const Rect tile{x - side / 2, y - side / 2, side, side};
+        const unsigned id = cell + 1;
+        const auto unit = _board.unit_at(cell);
+        const bool selected = unit && _board.selected() == unit;
+        Color tint = cell / Board::SIZE < 3 ? Color{.55f, .44f, .30f, 1} : Color{.40f, .51f, .38f, 1};
+        if (cell / Board::SIZE == 3) tint = {.49f, .48f, .34f, 1};
+        if (id == hovered || selected) tint = {.85f, .80f, .56f, 1};
+        r.sprite(cell / Board::SIZE < 3 ? sand : grass, tile, tint, id, BOARD_VIEW);
+        if (_board.selected() && !unit) {
+            r.outline({tile.x + 3, tile.y + 3, side - 6, side - 6}, {.29f, .60f, .52f, .65f}, 1, id, BOARD_VIEW);
+            r.fill({x - 2, y - 2, 4, 4}, {.55f, .86f, .66f, .75f}, id, BOARD_VIEW);
         }
-        loggingln(generated.vertex_input->definitions.size());
-        std::vector<pipeline_layout::VertexInputShapeDefinition>& defs = generated.vertex_input->definitions;
-        generated.vertex_input->definitions = std::vector<pipeline_layout::VertexInputShapeDefinition>{
-            defs[2], defs[0], defs[1]
-        };
-        defs = generated.vertex_input->definitions;
-        defs[1].updateTiming = pipeline_layout::VertexInputShapeDefinition::UpdateTiming::NextInstance;
-        defs[2].updateTiming = pipeline_layout::VertexInputShapeDefinition::UpdateTiming::NextInstance;
-    };
-
-    auto [tile_texture_layout, tile_texture] = ::utils::build_reflected_pipeline(
-            device, RenderPassAccessor{picking_render_pass._data}/*FIXME 禁じ手*/, pick_base,
-            PATH_NORMALIZE("shaders/specialize/tile_texture.vert.spv"),
-            PATH_NORMALIZE("shaders/specialize/tile_texture.frag.spv"),
-            convert_per_instance
-    );
-
-    auto [piece_texture_layout, piece_texture] = ::utils::build_reflected_pipeline(
-            device, RenderPassAccessor{picking_render_pass._data}/*FIXME 禁じ手*/, pick_base,
-            PATH_NORMALIZE("shaders/specialize/piece_texture.vert.spv"),
-            PATH_NORMALIZE("shaders/specialize/piece_texture.frag.spv"),
-            convert_per_instance
-    );
-
-    data.emplace(Data{
-            .engine = e,
-            .gctx = &gctx,
-            .vpmat = VPMatrix(VPMatrix::Data{}),
-            .vert_buffer = {device, command_manager, vertices},
-            .state_buffer = {device, sizeof(std::uint32_t) * board_size * board_size},
-            .tile_model_buffer = {device, sizeof(Mat4x4F) * board_size * board_size},
-            .piece_model_buffer = {device, sizeof(Mat4x4F) * board_size * board_size},
-            .tile_images = {"tiles",
-                            {PATH_NORMALIZE("resource/image/tile/maptile_sabaku.png"),
-                             PATH_NORMALIZE("resource/image/tile/maptile_sogen_hana.png")}},
-            .tile_texture_layout = tile_texture_layout,
-            .tile_texture = tile_texture,
-            .piece_images = {"pieces",
-                             {PATH_NORMALIZE("resource/image/piece/少年グルーシャ.png"),
-                              PATH_NORMALIZE("resource/image/piece/旗将炎猿・ドモルドス.png"),
-                              PATH_NORMALIZE("resource/image/piece/爛漫に咲く花・姫百子.png"),
-                              PATH_NORMALIZE("resource/image/piece/生まれたばかりの灯・ベビードレイク.png")}},
-            .piece_texture_layout = piece_texture_layout,
-            .piece_texture = piece_texture,
-            .structure_images = {"structures",
-                                 {PATH_NORMALIZE("resource/image/tile/maptile_sabaku.png"),
-                                  PATH_NORMALIZE("resource/image/tile/maptile_sogen_hana.png")}},
-            .picking_render_pass = picking_render_pass,
-            .picking_frame_buffer = {swapchain, picking_render_pass}
-    });
-}
-
-void GameScene::unload() {}
-
-std::uint32_t makeState(GameScene::tile_state state, GameScene::tile_texture tile, std::uint16_t id) {
-    return ((std::uint32_t) state << 28) + ((std::uint32_t) tile << 20) + id;
-}
-
-GameScene::tile_state extractTileState(std::uint32_t state) {
-    return (GameScene::tile_state)(state >> 28);
-}
-
-GameScene::tile_texture extractTileTexture(std::uint32_t state) {
-    return (GameScene::tile_texture)((state >> 20) & 0xFF);
-}
-
-std::uint16_t extractID(std::uint32_t state) {
-    return state & 0xFFFF;
-}
-
-SceneID GameScene::transfer() {
-    using namespace aho;
-    using namespace vsl;
-    using namespace aho::literals;
-
-    auto &[vulkan_instance, physical_device, device, command_manager, graphic_resource_manager, synchro_manager]
-            = *data->engine._data;
-    auto &main_window = data->engine.boot_window.value();
-    auto &[surface, swapchain, render_pass,
-            frame_buffer, image_available, render_finish, in_flight]
-            = *data->engine.boot_window.value()._data2;
-
-    d2::VectorI size = main_window.frame_size();
-    d2::VectorI center = size / 2;
-    d2::VectorD window_per_frame_buffer, frame_buffer_per_ndc;
-    {
-        auto window = main_window.window_size().cast<double>();
-        window_per_frame_buffer = d2::VectorD{
-            size.value.x.value / window.value.x.value,
-            size.value.y.value / window.value.y.value
-        };
-        frame_buffer_per_ndc = d2::VectorD{
-            1.0 / window.value.x.value,
-            1.0 / window.value.y.value
-        };
-    };
-    data->vpmat.set(VPMatrix::Data{
-            .view = matrix::make_view(d3::PointF(0.0f, 2.0f, 2.0f),
-                                      d3::PointF(0.0f, 0.0f, 0.0f),
-                                      d3::VectorF(0.0f, 0.0f, 1.0f)),
-            .proj = matrix::make_perspective(45.0_deg,
-                                             data->gctx->viewport.width / (float) data->gctx->viewport.height,
-                                             0.1f, 10.0f),
-    });
-    std::vector states(board_size * board_size, std::uint32_t{});
-    std::vector tiles(board_size * board_size, Mat4x4F{});
-    std::vector pieces(board_size * board_size, Mat4x4F{});
-    for (size_t i = 0; i < board_size; i++) {
-        for (size_t j = 0; j < board_size; j++) {
-            states[i * board_size + j] = makeState(tile_state::Normal,
-                                                        i < board_size / 2 ? tile_texture::Sabaku :
-                                                        board_size / 2 < i ? tile_texture::Sougenn :
-                                                        j % 2 == 0 ? tile_texture::Sabaku : tile_texture::Sougenn,
-                                                        board_size * i + j + 1);
-
-            tiles[i * board_size + j] = matrix::make_move(d3::VectorF(
-                    (j - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    (i - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    0));
-
-            pieces[i * board_size + j] = matrix::make_move(d3::VectorF(
-                    (j - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    (i - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    0));
+        if (unit) {
+            const auto& piece = _board.units()[*unit];
+            const Rect card{x - side * .40f, y - side * .44f, side * .80f, side * .84f};
+            r.fill({card.x + 3, card.y + 4, card.width, card.height}, {0, 0, 0, .55f}, id, BOARD_VIEW);
+            r.sprite(r.image(ART[piece.artwork]), card, {}, id, BOARD_VIEW);
+            r.fill({card.x, card.y + card.height - 4, card.width, 4}, piece.side ? RED : BLUE, id, BOARD_VIEW);
+            r.outline(card, selected ? GOLD : (piece.side ? RED : BLUE), selected ? 3.0f : 1.0f, id, BOARD_VIEW);
+        }
+        if (selected || hovered == id) r.outline(tile, GOLD, 2, id, BOARD_VIEW);
+    }
+    if (_zoom <= 1.02f && _pan_x == 0 && _pan_y == 0) {
+        for (unsigned i = 0; i < Board::SIZE; ++i) {
+            const auto [x, y] = cell_center(i);
+            r.text(std::string(1, char('A' + i)), x, 124, 18, MUTED, 0, true, true);
+            const auto row = cell_center(i * Board::SIZE);
+            r.text(std::to_string(i + 1), 177, row.second - 11, 18, MUTED, 0, true, true);
         }
     }
-    data->state_buffer.copy(states.data(), states.size());
-    data->tile_model_buffer.copy(tiles.data(), tiles.size());
-    data->piece_model_buffer.copy(pieces.data(), pieces.size());
+    r.fill({56, 708, 820, 1}, {.12f, .20f, .20f, 1});
+    const auto selected = _board.selected();
+    const std::string status = selected ? "選択中 : " + NAMES[_board.units()[*selected].artwork] + "  /  空きマスをクリックして移動"
+                                       : "駒をクリックして選択  /  移動回数 " + std::to_string(_board.moves());
+    r.text(status, 56, 716, 18, {.67f, .73f, .68f, 1});
 
-    main_window.add_plugin<window::WindowResizeHookPlugin>([&](aho::window::Window *w) {
-        size = w->frame_size();
-        center = size / 2;
-        data->vpmat.set_proj(
-              matrix::make_perspective(45.0_deg, size.value.x.value / (float) size.value.y.value, 0.1f, 10.0f));
-        data->picking_render_pass.recreate_buffer(size.value.x.value, size.value.y.value);
-        data->picking_frame_buffer = FrameBuffer(w->_data2->swapchain, data->picking_render_pass);
-    });
-
-
-    InputManager input_manager(main_window);
-    auto mouse = input_manager.get<input::Mouse>();
-    auto [move_front,
-        move_back,
-        move_left,
-        move_right,
-        move_up,
-        move_down,
-        mode_key,
-        restart_key] = input_manager.get<input::Keys>(
-            input::KeyCode::W,
-            input::KeyCode::S,
-            input::KeyCode::A,
-            input::KeyCode::D,
-            input::KeyCode::R,
-            input::KeyCode::F,
-            input::KeyCode::I,
-            input::KeyCode::Enter)->keys;
-
-    d3::PointF position(0.0, -0.3, -0.9), before_position(0.0, 0.0, 0.0);
-    size_t frame = 0;
-    size_t clicked = 0, overed = 0;
-    while (aho::Window::Update() && main_window && input_manager) {
-        using namespace product::hadamard;
-        float delta = 0;
-        std::optional<std::uint32_t> id;
-        bool update_instance = false, update_view = false;
-
-        auto cursor_pos = (_Vector(mouse->cursor()->state().value) * window_per_frame_buffer).cast<uint32_t>();
-        {
-            static auto prev = std::chrono::steady_clock::now();
-            auto current = std::chrono::steady_clock::now();
-            delta = std::chrono::duration<float>(current - prev).count();
-            prev = current;
+    r.fill({930, 96, 318, 650}, {.029f, .048f, .055f, 1});
+    r.outline({930, 96, 318, 650}, {.15f, .22f, .23f, 1});
+    r.text(selected ? "SELECTED UNIT" : "YOUR PIECES", 954, 113, 23, GOLD, 0, false, true);
+    if (selected) {
+        const auto& unit = _board.units()[*selected];
+        r.sprite(r.image(ART[unit.artwork]), {960, 158, 258, 258});
+        r.outline({960, 158, 258, 258}, unit.side ? RED : BLUE, 2);
+        r.text(NAMES[unit.artwork], 956, 433, 23, {.88f, .87f, .74f, 1});
+        r.text(std::string(unit.side ? "朱の陣営" : "蒼の陣営") + "   /   " + coordinate(unit.cell), 956, 471, 20, MUTED);
+        r.text("光っている空きマスへ移動できます。", 954, 521, 17, {.60f, .72f, .64f, 1});
+    } else {
+        for (unsigned i = 0; i < 4; ++i) {
+            const Rect card{960.0f + (i % 2) * 134.0f, 160.0f + (i / 2) * 134.0f, 124, 124};
+            r.sprite(r.image(ART[i]), card);
+            r.outline(card, {.22f, .31f, .30f, 1});
         }
-
-        if (in(Vector(0, 0), main_window.frame_size(), cursor_pos.cast<int>())) {
-            id = data->picking_render_pass.read(command_manager, in_flight, cursor_pos.value.x.value, cursor_pos.value.y.value);
-        }
-
-        // =============================================================
-
-        if (id && 0 < *id && *id <= board_size*board_size) {
-            if (mouse->leftClick()->up() && clicked != *id) {
-                if (clicked != 0)
-                    states[clicked - 1] &= ~(0xF << 28);
-                if (*id != 0)
-                    states[*id - 1] = (states[*id - 1] & ~(0xF << 28)) | (std::uint32_t)tile_state::Slected << 28;
-                clicked = *id;
-                update_instance = true;
-            } else if (overed != *id) {
-                if (overed != 0 && extractTileState(states[overed - 1]) == tile_state::MouseOver)
-                    states[overed - 1] &= ~(0xF << 28);
-                if (*id != 0 && extractTileState(states[*id - 1]) == tile_state::Normal)
-                    states[*id - 1] = (states[*id - 1] & ~(0xF << 28)) | (std::uint32_t)tile_state::MouseOver << 28;
-                overed = *id;
-                update_instance = true;
-            }
-        }
-
-        if (mouse->leftClick()->pressed())
-            position.value = position.value + (_Vector(mouse->cursor()->delta().value) * frame_buffer_per_ndc * 2.2).cast<float>().value;
-        if (move_front->pressed())
-            position.value -= 1.0_f_y * Y(delta);
-        if (move_back->pressed())
-            position.value += 1.0_f_y * Y(delta);
-        if (move_left->pressed())
-            position.value -= 1.0_f_x * X(delta);
-        if (move_right->pressed())
-            position.value += 1.0_f_x * X(delta);
-        if (move_up->pressed())
-            position.value -= 0.5_f_z * Z(delta);
-        if (move_down->pressed())
-            position.value += 0.5_f_z * Z(delta);
-        if (0.1 < std::abs(mouse->wheel()->state().value.y.value))
-            position.value -= Z(mouse->wheel()->state().value.y.value * 0.1);
-        if (not equales(before_position, position)) {
-            // この X, Y, Zオブジェクトは設計見直す必要がありそう
-            auto z = abs(position.value.z.value);
-            if (position.value.z != before_position.value.z) {
-                auto zdiff = (before_position.value.z - position.value.z).value;
-                position.value.x.value *= 1 + zdiff;
-                position.value.y.value *= 1 + zdiff;
-            }
-            if (position.value.z < -1.5_f_z)
-                position.value.z = -1.5_f_z;
-            if (0.0_f_z < position.value.z)
-                position.value.z = 0;
-            if (z / 2 < std::abs(position.value.x.value))
-                position.value.x.value = position.value.x.value < 0 ? -z / 2 : z / 2;
-            if (position.value.y.value < -2*z)
-                position.value.y.value = -2*z;
-            if (-0.5*z < position.value.y.value)
-                position.value.y.value = -0.5 * z;
-            std::cout << delta << " " << position.value << std::endl;
-            data->vpmat.set_view(matrix::make_view(d3::PointF(0.0f, 2.0f, 2.0f) + _Vector(position.value),
-                                                   position,
-                                                   d3::VectorF(0.0f, 0.0f, 1.0f)));
-            before_position = position;
-        }
-
-        if (update_instance) {
-            data->state_buffer.copy(states.data(), states.size());
-        }
-
-        // =============================================================
-
-        {
-            DrawPhase phase(data->engine, [&](auto &s) {
-                s << command::IDPickingRenderPassBegin(data->picking_render_pass, data->picking_frame_buffer);
-            });
-            phase << data->gctx->viewport << data->gctx->scissor;
-            phase << data->tile_texture
-                  << data->vpmat
-                  << vsl::command::BindGraphicResource(data->tile_images.resource,
-                                                       graphic_resource::BindingDestination::Graphics,
-                                                       data->tile_texture,
-                                                       1)
-                  << command::BindVertexBuffer(data->vert_buffer, data->state_buffer, data->tile_model_buffer)
-                  << command::BindIndexBuffer(bufs::rect_indexes())
-                  << command::DrawInstance(6, tiles.size());
-        }
-        frame++;
+        r.text("8体の駒、2つの陣営。", 954, 442, 22, {.79f, .82f, .72f, 1});
+        r.text("好きな駒を選んで、", 954, 486, 19, MUTED);
+        r.text("空いているマスに動かしてみよう。", 954, 517, 18, MUTED);
     }
-    return SceneID::Stop;
+    r.button({954, 590, 270, 46}, "選択を解除", action::CANCEL, hovered);
+    r.button(RESET_BUTTON, "初期配置に戻す", action::RESET, hovered);
+    r.text("右クリック : 選択解除", 1089, 717, 16, MUTED, 0, true);
+
+    r.button({32, 757, 168, 32}, "視点を戻す", action::CAMERA, hovered);
+    r.text("WASD / 中ドラッグ : 移動    ホイール : 拡大縮小", 221, 762, 17, MUTED);
+    r.text("R : 初期配置   ESC : 戻る", 965, 762, 17, MUTED);
+}
+SceneID GameScene::activate(unsigned id) {
+    if (id == action::BACK) return SceneID::LOBBY;
+    if (id == action::RESET) _board.reset();
+    else if (id == action::CANCEL) _board.deselect();
+    else if (id == action::CAMERA) reset_camera();
+    else if (id >= 1 && id <= Board::CELLS) _board.click(id - 1);
+    return SceneID::LOCAL_GAME;
+}
 }

@@ -1,48 +1,76 @@
-cmake_minimum_required(VERSION 3.20)
-project(frontage_client VERSION 1.0 LANGUAGES CXX)
-
+cmake_minimum_required(VERSION 3.24)
+project(frontage_client VERSION 0.2 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+include(cmake/AhoPrebuilt.cmake)
+include(cmake/FrontageEngine.cmake)
+include(cmake/FrontageCApi.cmake)
 
-add_executable(frontage_client
-        src/main.cpp
-        src/utils/gltf_loader.cpp
-        src/utils/bitmap_text.cpp
-        src/obj/card.cpp
-        src/obj/piece.cpp
-        src/resource/image.cpp
-        src/scene/lobby/lobby.cpp
-        src/drawer/texture.cpp
-        src/resource/mvp.cpp
-        src/obj/square.cpp
-        src/global.cpp
-        src/scene/scene.hpp
-        src/resource/standard_buffers.cpp
-        src/utils/operators.cpp
-        src/scene/game/game.hpp
-        src/scene/game/game.cpp
-)
+add_library(frontage_backend_state src/backend/state.cpp)
+target_include_directories(frontage_backend_state PUBLIC src)
+target_include_directories(frontage_backend_state SYSTEM PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/include")
+add_library(frontage_backend src/backend/session.cpp)
+target_link_libraries(frontage_backend PUBLIC frontage_backend_state)
+target_link_libraries(frontage_backend PRIVATE Frontage::Client)
 
-link_directories(lib)
+add_library(frontage_board src/obj/board.cpp)
+target_include_directories(frontage_board PUBLIC src)
+add_executable(frontage_client src/main.cpp src/global.cpp src/drawer/texture.cpp
+    src/resource/image.cpp src/resource/artwork.cpp src/scene/lobby/lobby.cpp src/scene/game/game.cpp src/scene/pve/pve.cpp src/utils/bitmap_text.cpp)
+target_include_directories(frontage_client PRIVATE src)
+target_include_directories(frontage_client SYSTEM PRIVATE "${FRONTAGE_STB_INCLUDE_DIR}")
+target_link_libraries(frontage_client PRIVATE frontage_board frontage_backend AHO::AHOLi)
+target_compile_definitions(frontage_client PRIVATE
+    FRONTAGE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    FRONTAGE_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders")
+if(MSVC)
+    target_compile_options(frontage_client PRIVATE /std:c++latest /permissive- /Zc:preprocessor /utf-8 /EHsc /W4)
+    target_compile_options(frontage_board PRIVATE /utf-8 /EHsc /W4)
+    target_compile_definitions(frontage_client PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    foreach(target frontage_backend_state frontage_backend)
+        target_compile_options(${target} PRIVATE /utf-8 /EHsc /W4)
+    endforeach()
+endif()
 
-target_include_directories(frontage_client PRIVATE ${Boost_INCLUDE_DIRS})
-target_link_libraries(frontage_client PRIVATE ${Boost_LIBRARIES})
-
-target_include_directories(frontage_client PRIVATE ./thirdparty/)
-
-target_include_directories(frontage_client PRIVATE ${GLFW_INCLUDE_DIRS})
-target_link_directories(frontage_client PRIVATE ${GLFW_LIBRARY_DIRS})
-target_link_libraries(frontage_client PRIVATE ${GLFW_LIBRARIES})
-
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(GLFW REQUIRED glfw3)
-target_link_libraries(frontage_client PRIVATE ${GLFW_LIBRARIES})
-
-find_package(glm CONFIG REQUIRED)
-target_link_libraries(frontage_client PRIVATE glm::glm)
-
-find_package(VSL REQUIRED)
-target_link_libraries(frontage_client PRIVATE VSL::VSL)
-
-find_package(AHO REQUIRED)
-target_link_libraries(frontage_client PRIVATE AHO::AHOLi)
+find_program(FRONTAGE_GLSLC NAMES glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+set(frontage_shaders)
+foreach(shader sprite.vert sprite.frag present.frag)
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
+    add_custom_command(OUTPUT "${output}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+        COMMAND "${FRONTAGE_GLSLC}" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/client/${shader}" -o "${output}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/client/${shader}" VERBATIM)
+    list(APPEND frontage_shaders "${output}")
+endforeach()
+add_custom_target(frontage_shaders DEPENDS ${frontage_shaders})
+add_dependencies(frontage_client frontage_shaders)
+frontage_copy_capi(frontage_client)
+set_target_properties(frontage_client PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+if(WIN32)
+    add_custom_command(TARGET frontage_client POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:frontage_glfw>" "$<TARGET_FILE_DIR:frontage_client>" VERBATIM)
+endif()
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(frontage_board_test tests/board_test.cpp)
+    target_link_libraries(frontage_board_test PRIVATE frontage_board)
+    if(MSVC)
+        target_compile_options(frontage_board_test PRIVATE /EHsc /utf-8 /W4)
+    endif()
+    add_test(NAME frontage.board COMMAND frontage_board_test)
+    add_test(NAME frontage.cli_help COMMAND frontage_client --help)
+    add_executable(frontage_state_test tests/state_test.cpp)
+    target_link_libraries(frontage_state_test PRIVATE frontage_backend_state)
+    if(MSVC)
+        target_compile_options(frontage_state_test PRIVATE /utf-8 /EHsc /W4)
+    endif()
+    add_test(NAME frontage.state COMMAND frontage_state_test)
+    add_executable(frontage_capi_test tests/capi_test.cpp)
+    target_link_libraries(frontage_capi_test PRIVATE Frontage::Client frontage_backend_state)
+    if(MSVC)
+        target_compile_options(frontage_capi_test PRIVATE /EHsc /utf-8)
+    endif()
+    frontage_copy_capi(frontage_capi_test)
+    add_test(NAME frontage.capi COMMAND frontage_capi_test)
+endif()

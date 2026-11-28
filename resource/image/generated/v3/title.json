@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "1f8019a2-e947-4c9a-a320-bd1ea3faf023",
+  "prompt": "An original fantasy illustration. One continuous full-bleed landscape painting. Scenic artwork fills the entire canvas from edge to edge. This is an illustration, with no screens, application windows, panels, icons or interface elements.\nA wide atmospheric fantasy river valley at dawn. A small ancient citadel and a glowing amber crystal tower stand on a rocky hill at the far right, with teal mist, distant layered mountains and winding water below. The left half contains quiet dark mist and broad open sky. A single uninterrupted scenic painting with a sense of scale. No people, text, panels or overlays.\nHandcrafted pixel-art illustration with crisp square pixel clusters, a restrained palette of deep teal shadows, muted olive and amber light. Original fantasy scenery. No text, lettering, numbers, logos, watermarks, frames, borders or interface.",
+  "seed": 110434,
+  "width": 1280,
+  "height": 800,
+  "elapsed_seconds": 4.02,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "An original fantasy illustration. One continuous full-bleed landscape painting. Scenic artwork fills the entire canvas from edge to edge. This is an illustration, with no screens, application windows, panels, icons or interface elements.\nA wide atmospheric fantasy river valley at dawn. A small ancient citadel and a glowing amber crystal tower stand on a rocky hill at the far right, with teal mist, distant layered mountains and winding water below. The left half contains quiet dark mist and broad open sky. A single uninterrupted scenic painting with a sense of scale. No people, text, panels or overlays.\nHandcrafted pixel-art illustration with crisp square pixel clusters, a restrained palette of deep teal shadows, muted olive and amber light. Original fantasy scenery. No text, lettering, numbers, logos, watermarks, frames, borders or interface."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 110434
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1280,
+        "height": 800
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1280,
+        "height": 800,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/title"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "title_00002_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 1280,
+      "height": 800
+    },
+    "id": "1b73064d-5366-4fa8-a542-926e677ed158"
+  },
+  "sha256": "1c968e792942b8cdbaaa5f50f63c3cd0fc20a4c501e93b2a23a27368842e97af",
+  "model_license": "Apache-2.0"
+}
