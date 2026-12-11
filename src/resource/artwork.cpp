@@ -9,7 +9,7 @@ namespace frontage {
 const std::string* artwork(std::string_view key) {
     static const auto paths = [] {
         std::map<std::string, std::string, std::less<>> result;
-        const auto resources = utf8_path(FRONTAGE_SOURCE_DIR) / "resource";
+        const auto& resources = resource_directory();
         const auto filename = resources / "image/generated/catalogue.json";
         if (!std::filesystem::is_regular_file(filename)) return result;
         std::ifstream stream(filename);

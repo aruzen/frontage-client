@@ -13,6 +13,8 @@
     <ClCompile Include="src\obj\board.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\backend\state.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\backend\session.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\backend\main_game.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\scene\main_game\main_game.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\scene\pve\pve.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\scene\lobby\lobby.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\scene\game\game.cpp"><Filter>Source Files</Filter></ClCompile>
@@ -27,6 +29,8 @@
     <ClInclude Include="src\obj\board.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\backend\state.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\backend\session.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\backend\main_game.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\scene\main_game\main_game.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\scene\pve\pve.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\scene\scene.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\scene\lobby\lobby.hpp"><Filter>Header Files</Filter></ClInclude>

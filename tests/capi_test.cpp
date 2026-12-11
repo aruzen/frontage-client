@@ -107,10 +107,7 @@ void verify_expansion() {
 int main() {
     try {
         check(SampleGameAPIVersion() == 1, "Wrong sample-game ABI version");
-        check(InitClient(nullptr) == -1 && CloseClient() == 0, "Legacy client API changed");
-        CardView card{}; BoardView board{};
-        FreeCardView(&card); FreeBoardView(&board);
-        FreeCardView(nullptr); FreeBoardView(nullptr); FreeSampleGameString(nullptr);
+        FreeSampleGameString(nullptr);
         check(!decode(GetSampleGameState(0)).at("ok").get<bool>() && CloseSampleGame(0) == -1, "Invalid handle was accepted");
         Game first(1), second(2);
         const auto initial = first.state();

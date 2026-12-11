@@ -1,5 +1,6 @@
 #include "game.hpp"
 #include "../../global.hpp"
+#include "../../resource/artwork.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,10 +8,12 @@
 
 namespace frontage {
 namespace {
-const std::array<std::string, 4> ART{
-    "image/piece/少年グルーシャ.png", "image/piece/旗将炎猿・ドモルドス.png",
-    "image/piece/爛漫に咲く花・姫百子.png", "image/piece/生まれたばかりの灯・ベビードレイク.png"};
-const std::array<std::string, 4> NAMES{"少年グルーシャ", "旗将炎猿・ドモルドス", "爛漫に咲く花・姫百子", "ベビードレイク"};
+const std::array<std::string_view, 4> ART_KEYS{"card.soldier", "card.guardian", "card.archer", "card.scout"};
+const std::array<std::string, 4> NAMES{"兵士", "守護者", "弓兵", "斥候"};
+void draw_unit(Renderer& r, unsigned unit, Rect rect, unsigned id = 0, std::optional<Rect> clip = std::nullopt) {
+    if (const auto* art = artwork(ART_KEYS[unit])) r.sprite(r.image(*art), rect, {}, id, clip);
+    else r.text(NAMES[unit], rect.x + rect.width / 2, rect.y + rect.height / 3, 21, {}, id, true);
+}
 constexpr Color GOLD{.96f, .70f, .29f, 1};
 constexpr Color MUTED{.43f, .55f, .58f, 1};
 constexpr Color BLUE{.18f, .58f, .75f, 1};
@@ -44,8 +47,8 @@ void GameScene::draw(Renderer& r, unsigned hovered) {
     r.text("7 x 7", 815, 108, 18, MUTED, 0, false, true);
     const float step = 76 * _zoom;
     const float side = step - 3;
-    const auto& sand = r.image("image/tile/maptile_sabaku.png");
-    const auto& grass = r.image("image/tile/maptile_sogen_hana.png");
+    const auto& sand = r.image(artwork_or("tile.sand", "image/tile/maptile_sabaku.png"));
+    const auto& grass = r.image(artwork_or("tile.grass", "image/tile/maptile_sogen_hana.png"));
     for (unsigned cell = 0; cell < Board::CELLS; ++cell) {
         const auto [x, y] = cell_center(cell);
         const Rect tile{x - side / 2, y - side / 2, side, side};
@@ -64,7 +67,7 @@ void GameScene::draw(Renderer& r, unsigned hovered) {
             const auto& piece = _board.units()[*unit];
             const Rect card{x - side * .40f, y - side * .44f, side * .80f, side * .84f};
             r.fill({card.x + 3, card.y + 4, card.width, card.height}, {0, 0, 0, .55f}, id, BOARD_VIEW);
-            r.sprite(r.image(ART[piece.artwork]), card, {}, id, BOARD_VIEW);
+            draw_unit(r, piece.artwork, card, id, BOARD_VIEW);
             r.fill({card.x, card.y + card.height - 4, card.width, 4}, piece.side ? RED : BLUE, id, BOARD_VIEW);
             r.outline(card, selected ? GOLD : (piece.side ? RED : BLUE), selected ? 3.0f : 1.0f, id, BOARD_VIEW);
         }
@@ -89,7 +92,7 @@ void GameScene::draw(Renderer& r, unsigned hovered) {
     r.text(selected ? "SELECTED UNIT" : "YOUR PIECES", 954, 113, 23, GOLD, 0, false, true);
     if (selected) {
         const auto& unit = _board.units()[*selected];
-        r.sprite(r.image(ART[unit.artwork]), {960, 158, 258, 258});
+        draw_unit(r, unit.artwork, {960, 158, 258, 258});
         r.outline({960, 158, 258, 258}, unit.side ? RED : BLUE, 2);
         r.text(NAMES[unit.artwork], 956, 433, 23, {.88f, .87f, .74f, 1});
         r.text(std::string(unit.side ? "朱の陣営" : "蒼の陣営") + "   /   " + coordinate(unit.cell), 956, 471, 20, MUTED);
@@ -97,7 +100,7 @@ void GameScene::draw(Renderer& r, unsigned hovered) {
     } else {
         for (unsigned i = 0; i < 4; ++i) {
             const Rect card{960.0f + (i % 2) * 134.0f, 160.0f + (i / 2) * 134.0f, 124, 124};
-            r.sprite(r.image(ART[i]), card);
+            draw_unit(r, i, card);
             r.outline(card, {.22f, .31f, .30f, 1});
         }
         r.text("8体の駒、2つの陣営。", 954, 442, 22, {.79f, .82f, .72f, 1});

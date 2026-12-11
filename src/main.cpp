@@ -2,6 +2,7 @@
 #include "global.hpp"
 #include "scene/game/game.hpp"
 #include "scene/lobby/lobby.hpp"
+#include "scene/main_game/main_game.hpp"
 #include "scene/pve/pve.hpp"
 #include <AHO/engine/standard_engine.hpp>
 #include <AHO/io/key.hpp>
@@ -20,8 +21,10 @@ namespace {
 using namespace frontage;
 struct Options {
     size_t frames = 0;
-    bool game = false, sandbox = false, help = false;
+    bool help = false;
+    SceneID initial = SceneID::LOBBY;
     std::filesystem::path verify, verify_engine, screenshot;
+    std::filesystem::path verify_main_game, replays;
     std::int64_t seed = 1;
 };
 Options parse_options(int argc, char** argv) {
@@ -29,8 +32,13 @@ Options parse_options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view argument(argv[i]);
         if (argument == "--help") options.help = true;
-        else if (argument == "--game") options.game = true;
-        else if (argument == "--sandbox") options.sandbox = true;
+        else if (argument == "--game" || argument == "--story" || argument == "--ctf" || argument == "--sandbox") {
+            if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
+            if (argument == "--game") options.initial = SceneID::PVE;
+            if (argument == "--story") options.initial = SceneID::STORY;
+            if (argument == "--ctf") options.initial = SceneID::CTF;
+            if (argument == "--sandbox") options.initial = SceneID::LOCAL_GAME;
+        }
         else if (argument == "--seed" && i + 1 < argc) {
             const std::string_view value(argv[++i]);
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.seed);
@@ -43,13 +51,18 @@ Options parse_options(int argc, char** argv) {
                 throw std::invalid_argument("--frames requires a positive integer");
         } else if (argument == "--verify" && i + 1 < argc) options.verify = utf8_path(argv[++i]);
         else if (argument == "--verify-engine" && i + 1 < argc) options.verify_engine = utf8_path(argv[++i]);
+        else if (argument == "--verify-main-game" && i + 2 < argc) {
+            options.replays = utf8_path(argv[++i]);
+            options.verify_main_game = utf8_path(argv[++i]);
+        }
         else if (argument == "--screenshot" && i + 1 < argc) options.screenshot = utf8_path(argv[++i]);
         else throw std::invalid_argument("Unknown or incomplete argument: " + std::string(argument));
     }
-    if ((!options.verify.empty() || !options.verify_engine.empty()) &&
-        (options.frames || !options.screenshot.empty() || options.game || options.sandbox || (!options.verify.empty() && !options.verify_engine.empty())))
+    const int verification_modes = int(!options.verify.empty()) + int(!options.verify_engine.empty()) +
+        int(!options.verify_main_game.empty());
+    if (verification_modes && (options.frames || !options.screenshot.empty() || options.initial != SceneID::LOBBY ||
+        verification_modes > 1))
         throw std::invalid_argument("Verification options must be used on their own");
-    if (options.game && options.sandbox) throw std::invalid_argument("Choose either --game or --sandbox");
     if (!options.screenshot.empty() && !options.frames) options.frames = 1;
     return options;
 }
@@ -411,6 +424,161 @@ void verify_engine(aho::StandardEngine& engine, Renderer& renderer, const Option
               << final_state.stats.attacks << " attacks, " << final_state.stats.effects << " effects, " << clicks << " GPU clicks\n";
 }
 
+void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Options& options) {
+    std::filesystem::create_directories(options.verify_main_game);
+    MainGameScene game(42);
+    LobbyScene lobby;
+    auto window = engine.get_window();
+    unsigned clicks = 0;
+    const auto frame = [&](Scene& scene, std::optional<Rect> hit, const char* screenshot = nullptr) {
+        for (int attempt = 0; attempt < 60; ++attempt) {
+            check(aho::Window::Update() && window, "Main-game verification window was closed");
+            renderer.clear();
+            scene.draw(renderer, 0);
+            std::optional<PickRequest> pick;
+            if (hit) {
+                const auto [x, y] = renderer.canvas_to_pixel(hit->x + hit->width / 2, hit->y + hit->height / 2);
+                pick = PickRequest{unsigned(x), unsigned(y), true};
+            }
+            auto result = renderer.render(engine, pick, screenshot != nullptr);
+            if (!result.submitted) { retry_verification_frame(window); continue; }
+            if (screenshot) {
+                check(result.capture.has_value(), "Main-game frame was not captured");
+                const auto pixels = result.capture->read();
+                check_pixels(pixels);
+                save_png(options.verify_main_game / screenshot, pixels);
+            }
+            if (hit) {
+                check(result.pick.has_value(), "Main-game GPU pick was not recorded");
+                return read_id(*result.pick);
+            }
+            return 0u;
+        }
+        throw std::runtime_error("Could not draw a main-game verification frame");
+    };
+    const auto click = [&](Rect rect) {
+        const auto id = frame(game, rect);
+        check(id != 0, "Main-game control was not clickable");
+        ++clicks;
+        return game.activate(id);
+    };
+    const auto wait_ready = [&] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (game.status() != backend::Stage::READY) {
+            game.poll();
+            if (game.status() == backend::Stage::ERROR_) throw std::runtime_error(game.error());
+            check(std::chrono::steady_clock::now() < deadline, "Timed out waiting for main-game state");
+            if (game.status() != backend::Stage::READY) frame(game, std::nullopt);
+        }
+        if (!game.state().action_error.empty()) throw std::runtime_error(game.state().action_error);
+    };
+    const auto play = [&](const std::string& text) {
+        const auto& legal = game.state().legal;
+        const auto found = std::ranges::find(legal, text, &backend::MainCommand::text);
+        if (found == legal.end()) throw std::runtime_error("Replay command is not legal: " + text);
+        const auto command = *found;
+        if (command.kind == "end") click(MainGameScene::END_TURN);
+        else if (command.kind == "merchant") click(MainGameScene::LEFT_CHOICE);
+        else if (command.kind == "pray") click(MainGameScene::RIGHT_CHOICE);
+        else if (command.kind == "reward" || command.kind == "buy") click(MainGameScene::choice_rect(command.index));
+        else if (command.kind == "skip" || command.kind == "leave") click(MainGameScene::SKIP);
+        else if (command.kind == "remove") {
+            click(MainGameScene::REMOVE);
+            const auto index = size_t(command.index);
+            for (size_t page = 0; page < index / MainGameScene::PAGE_SIZE; ++page) click(MainGameScene::NEXT_PAGE);
+            click(MainGameScene::deck_rect(index % MainGameScene::PAGE_SIZE));
+        } else {
+            if (command.kind == "play") click(MainGameScene::hand_rect(command.index));
+            if (command.source) click(game.cell_rect(*command.source));
+            if (command.kind == "skill") click(MainGameScene::BUILD);
+            for (const auto target : command.targets) click(game.cell_rect(target));
+        }
+        if (game.status() != backend::Stage::BUSY) throw std::runtime_error("Replay did not submit: " + text);
+        wait_ready();
+    };
+    const auto open = [&](Rect rect, SceneID expected) {
+        const auto next = lobby.activate(frame(lobby, rect));
+        check(next == expected, "Title did not open the requested main-game mode");
+        game.start(next);
+        wait_ready();
+    };
+    const auto replay_lines = [&](const char* file) {
+        std::ifstream input(options.replays / file);
+        check(bool(input), "Cannot open backend replay fixture");
+        std::vector<std::string> lines;
+        for (std::string line; std::getline(input, line);) {
+            if (line.ends_with('\r')) line.pop_back();
+            if (!line.empty()) lines.push_back(line);
+        }
+        return lines;
+    };
+
+    using backend::Phase;
+    open(LobbyScene::STORY_BUTTON, SceneID::STORY);
+    frame(game, std::nullopt, "01-story.png");
+    play("play 3 A3");
+    click(game.cell_rect(6));
+    check(frame(game, MainGameScene::BUILD) == 0, "Construction was enabled before the architect could act");
+    play("end");
+    play("skill A3 build");
+    const auto& built = game.state().cells.at(6);
+    check(!built.piece && built.land && built.wall && built.wall->side == 0,
+        "Construction did not replace the architect while preserving the land");
+    frame(game, std::nullopt, "01b-wall.png");
+    open(LobbyScene::STORY_BUTTON, SceneID::STORY);
+    const auto story = replay_lines("story-seed42.txt");
+    unsigned previous_stage = 1;
+    for (const auto& command : story) {
+        play(command);
+        const auto& state = game.state();
+        if (state.stage != previous_stage) {
+            check((state.stage == 2 && state.size == 5) || (state.stage == 3 && state.size == 7),
+                "Story board did not expand");
+            frame(game, std::nullopt, state.stage == 2 ? "04-siege.png" : "05-boss.png");
+            previous_stage = state.stage;
+        }
+        if (state.phase == Phase::REWARD && state.stage == 1) frame(game, std::nullopt, "02-reward.png");
+        if (state.phase == Phase::MERCHANT) frame(game, std::nullopt, "03-merchant.png");
+    }
+    check(game.state().phase == Phase::WON && game.state().stage == 3, "Story did not reach the final victory");
+    frame(game, std::nullopt, "06-victory.png");
+    click(MainGameScene::CONTINUE);
+    wait_ready();
+    check(game.state().stage == 1 && game.state().size == 3, "Story restart did not restore its opening board");
+
+    for (const auto& command : story) {
+        play(command);
+        if (game.state().phase == Phase::MERCHANT) break;
+    }
+    check(game.state().phase == Phase::MERCHANT, "Story replay did not reach the merchant");
+    auto remaining = game.state().deck;
+    check(remaining.size() > MainGameScene::PAGE_SIZE, "Merchant replay deck does not have a second page");
+    remaining.erase(remaining.begin() + MainGameScene::PAGE_SIZE);
+    play("remove 9");
+    const auto& deck = game.state().deck;
+    check(game.state().stage == 2 && std::ranges::equal(deck, remaining, {}, &backend::MainCard::key, &backend::MainCard::key),
+        "Merchant removed the wrong card from the second page");
+
+    open(LobbyScene::CTF_BUTTON, SceneID::CTF);
+    frame(game, std::nullopt, "07-ctf.png");
+    unsigned handoffs = 0;
+    for (const auto& command : replay_lines("ctf-seed42.txt")) {
+        play(command);
+        if (game.awaiting_handoff()) {
+            check(frame(game, MainGameScene::hand_rect(0), handoffs ? nullptr : "08-handoff.png") == 0,
+                "CTF hand was exposed during player handoff");
+            click(MainGameScene::CONTINUE);
+            check(!game.awaiting_handoff(), "Incoming player could not reveal the hand");
+            ++handoffs;
+        }
+    }
+    check(handoffs > 0 && game.state().phase == Phase::ENDED && game.state().winner == 0,
+        "CTF did not reach the expected result");
+    frame(game, std::nullopt, "09-ctf-result.png");
+    std::cout << "Main-game UI verification passed: construction, 3 story battles, reward, merchant buy and remove, prayer, "
+              << "restart, CTF result, " << handoffs << " private handoffs and " << clicks << " GPU clicks\n";
+}
+
 int run(const Options& options) {
     aho::StandardEngine engine("frontage");
     auto window = engine.get_window();
@@ -419,9 +587,11 @@ int run(const Options& options) {
     Renderer renderer(window);
     if (!options.verify.empty()) { verify(engine, renderer, options.verify); return 0; }
     if (!options.verify_engine.empty()) { verify_engine(engine, renderer, options); return 0; }
+    if (!options.verify_main_game.empty()) { verify_main_game(engine, renderer, options); return 0; }
     LobbyScene lobby;
     GameScene game;
     PveScene pve(options.seed);
+    MainGameScene main_game(options.seed);
     auto current = SceneID::LOBBY;
     aho::InputManager inputs(window);
     auto mouse = inputs.get<aho::input::Mouse>();
@@ -432,19 +602,26 @@ int run(const Options& options) {
     unsigned hovered = 0;
     size_t hover_generation = 0, frames = 0;
     SceneID hover_scene = current;
+    const auto in_main_game = [](SceneID scene) { return scene == SceneID::STORY || scene == SceneID::CTF; };
+    const auto active_scene = [&]() -> Scene& {
+        if (in_main_game(current)) return main_game;
+        return scene_for(current, lobby, game, &pve);
+    };
     const auto transition = [&](SceneID next) {
         if (current == SceneID::PVE && next != SceneID::PVE) pve.stop();
+        if (in_main_game(current) && current != next) main_game.stop();
         if (next == SceneID::PVE && current != SceneID::PVE) {
             renderer.clear(); pve.draw(renderer, 0); renderer.clear(); pve.start();
         }
+        if (in_main_game(next) && current != next) main_game.start(next);
         current = next; hover.reset(); hovered = 0;
     };
-    if (options.game) transition(SceneID::PVE);
-    else if (options.sandbox) transition(SceneID::LOCAL_GAME);
+    if (options.initial != SceneID::LOBBY) transition(options.initial);
     auto previous = std::chrono::steady_clock::now();
     while (aho::Window::Update() && window && current != SceneID::STOP) {
         inputs.update();
         if (current == SceneID::PVE) pve.poll();
+        if (in_main_game(current)) main_game.poll();
         if (!has_framebuffer(window)) {
             hover.reset(); hovered = 0;
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
@@ -464,9 +641,13 @@ int run(const Options& options) {
             else transition(current == SceneID::LOBBY ? SceneID::STOP : SceneID::LOBBY);
             invalidate = true;
         }
-        if (enter->down() && current == SceneID::LOBBY) { transition(SceneID::PVE); invalidate = true; }
+        if (enter->down() && current == SceneID::LOBBY) { transition(SceneID::STORY); invalidate = true; }
         if (reset->down() && current == SceneID::PVE) { pve.start(); invalidate = true; }
         if (current == SceneID::PVE && mouse->right_click()->up()) { pve.activate(action::CANCEL); invalidate = true; }
+        if (in_main_game(current)) {
+            if (reset->down()) { main_game.activate(action::RESET); invalidate = true; }
+            if (mouse->right_click()->up()) { main_game.cancel_selection(); invalidate = true; }
+        }
         if (current == SceneID::LOCAL_GAME) {
             if (reset->down()) { game.activate(action::RESET); invalidate = true; }
             if (home->down()) { game.reset_camera(); invalidate = true; }
@@ -491,7 +672,7 @@ int run(const Options& options) {
         if (current == SceneID::STOP) break;
         if (invalidate) { hover.reset(); hovered = 0; }
         renderer.clear();
-        scene_for(current, lobby, game, &pve).draw(renderer, hovered);
+        active_scene().draw(renderer, hovered);
         const bool capture = screenshot->down() || (!options.screenshot.empty() && frames + 1 == options.frames);
         std::optional<PickRequest> request;
         const auto cursor = mouse->cursor()->state();
@@ -512,7 +693,7 @@ int run(const Options& options) {
         }
         if (result.pick && request) {
             if (request->click) {
-                const auto next = scene_for(current, lobby, game, &pve).activate(read_id(*result.pick));
+                const auto next = active_scene().activate(read_id(*result.pick));
                 if (next != current) transition(next);
                 hover.reset(); hovered = 0;
             } else {
@@ -521,7 +702,7 @@ int run(const Options& options) {
             }
         }
         if (result.capture) {
-            const auto path = options.screenshot.empty() ? std::filesystem::path(FRONTAGE_SHADER_DIR).parent_path() / "screenshots/frontage.png" : options.screenshot;
+            const auto path = options.screenshot.empty() ? screenshot_path() : options.screenshot;
             save_png(path, result.capture->read());
             std::cout << "Screenshot saved: " << path.string() << '\n';
         }
@@ -535,10 +716,11 @@ int main(int argc, char** argv) {
     try {
         const auto options = parse_options(argc, argv);
         if (options.help) {
-            std::cout << "frontage_client [--game | --sandbox] [--seed N] [--frames N] [--screenshot PATH]\n"
+            std::cout << "frontage_client [--story | --ctf | --game | --sandbox] [--seed N] [--frames N] [--screenshot PATH]\n"
                          "frontage_client --verify DIRECTORY\n"
                          "frontage_client --verify-engine DIRECTORY [--seed N]\n"
-                         "Game: select a card then a highlighted tile; select a unit then move/attack; end turn for NPC.\n"
+                         "frontage_client --verify-main-game REPLAY_DIRECTORY OUTPUT_DIRECTORY\n"
+                         "Story/CTF: select a card or unit then a highlighted tile. --game opens the sample game.\n"
                          "R/reset, Esc/back, right click/cancel, F12/screenshot. Sandbox: WASD/middle drag/pan, wheel/zoom, Home/camera.\n";
             return 0;
         }

@@ -1,23 +1,41 @@
-set(FRONTAGE_CAPI_DIR "${FRONTAGE_ENGINE_ROOT}/build" CACHE PATH "Directory containing frontage-client.h, .lib and .dll")
-foreach(file frontage-client.h frontage-client.lib frontage-client.dll)
-    if(NOT EXISTS "${FRONTAGE_CAPI_DIR}/${file}")
-        message(FATAL_ERROR "Missing Frontage C API artifact: ${FRONTAGE_CAPI_DIR}/${file}")
+set(FRONTAGE_GAME_API_DIR "${FRONTAGE_ENGINE_ROOT}/build" CACHE PATH "Directory containing frontage-game.h, .lib and .dll")
+set(FRONTAGE_CAPI_DIR "${FRONTAGE_ENGINE_ROOT}/samplegame/build" CACHE PATH "Directory containing the sample-game frontage-client.h, .lib and .dll")
+
+# Migrate the old default when it now points to the communication-only DLL.
+if(FRONTAGE_CAPI_DIR STREQUAL "${FRONTAGE_ENGINE_ROOT}/build"
+        AND EXISTS "${FRONTAGE_ENGINE_ROOT}/samplegame/build/frontage-client.h")
+    if(EXISTS "${FRONTAGE_CAPI_DIR}/frontage-client.h")
+        file(STRINGS "${FRONTAGE_CAPI_DIR}/frontage-client.h" old_sample_api REGEX "extern.*SampleGameAPIVersion")
     endif()
-endforeach()
-file(STRINGS "${FRONTAGE_CAPI_DIR}/frontage-client.h" sample_api REGEX "extern.*SampleGameAPIVersion")
-if(NOT sample_api)
-    message(FATAL_ERROR "The supplied Frontage DLL header lacks the sample-game API. Run tools/build-windows-client.ps1 in the backend checkout first.")
+    if(NOT old_sample_api)
+        set(FRONTAGE_CAPI_DIR "${FRONTAGE_ENGINE_ROOT}/samplegame/build" CACHE PATH "Directory containing the sample-game C API artifacts" FORCE)
+    endif()
 endif()
-add_library(Frontage::Client SHARED IMPORTED)
-set_target_properties(Frontage::Client PROPERTIES
-    IMPORTED_IMPLIB "${FRONTAGE_CAPI_DIR}/frontage-client.lib"
-    IMPORTED_LOCATION "${FRONTAGE_CAPI_DIR}/frontage-client.dll"
-    INTERFACE_INCLUDE_DIRECTORIES "${FRONTAGE_CAPI_DIR}")
-add_custom_target(frontage_capi_runtime
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Frontage::Client>" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
-    VERBATIM)
-function(frontage_copy_capi target)
-    add_dependencies(${target} frontage_capi_runtime)
+
+function(frontage_import_api target stem directory version_function script)
+    foreach(extension h lib dll)
+        if(NOT EXISTS "${directory}/${stem}.${extension}")
+            message(FATAL_ERROR "Missing ${directory}/${stem}.${extension}. Run ${script} in the backend checkout.")
+        endif()
+    endforeach()
+    file(STRINGS "${directory}/${stem}.h" api REGEX "extern.*${version_function}")
+    if(NOT api)
+        message(FATAL_ERROR "${directory}/${stem}.h lacks ${version_function}. Run ${script} in the backend checkout.")
+    endif()
+    add_library(Frontage::${target} SHARED IMPORTED)
+    set_target_properties(Frontage::${target} PROPERTIES
+        IMPORTED_IMPLIB "${directory}/${stem}.lib"
+        IMPORTED_LOCATION "${directory}/${stem}.dll"
+        INTERFACE_INCLUDE_DIRECTORIES "${directory}")
+    add_custom_target(frontage_${target}_runtime
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Frontage::${target}>" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
+        VERBATIM)
+    message(STATUS "Frontage ${target} C API: ${directory}")
 endfunction()
-message(STATUS "Frontage C API: ${FRONTAGE_CAPI_DIR}")
+
+frontage_import_api(Client frontage-client "${FRONTAGE_CAPI_DIR}" SampleGameAPIVersion samplegame/tools/build-windows-client.ps1)
+frontage_import_api(Game frontage-game "${FRONTAGE_GAME_API_DIR}" FrontageGameAPIVersion tools/build-windows-game.ps1)
+function(frontage_copy_capi target)
+    add_dependencies(${target} frontage_Client_runtime)
+endfunction()

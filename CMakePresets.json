@@ -12,11 +12,22 @@
         "CMAKE_CONFIGURATION_TYPES": "Debug;Release",
         "AHO_ROOT": "${sourceDir}/../AHO/build/windows-master-sync"
       }
+    },
+    {
+      "name": "windows-portable",
+      "inherits": "windows-vs2026",
+      "displayName": "Frontage / Windows x64 portable preview",
+      "binaryDir": "${sourceDir}/build/portable",
+      "cacheVariables": {
+        "FRONTAGE_PORTABLE": "ON",
+        "BUILD_TESTING": "OFF"
+      }
     }
   ],
   "buildPresets": [
     { "name": "windows-debug", "configurePreset": "windows-vs2026", "configuration": "Debug" },
-    { "name": "windows-release", "configurePreset": "windows-vs2026", "configuration": "Release" }
+    { "name": "windows-release", "configurePreset": "windows-vs2026", "configuration": "Release" },
+    { "name": "windows-portable", "configurePreset": "windows-portable", "configuration": "Release" }
   ],
   "testPresets": [
     { "name": "windows-debug", "configurePreset": "windows-vs2026", "configuration": "Debug", "output": { "outputOnFailure": true } },

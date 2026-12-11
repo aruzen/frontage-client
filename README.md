@@ -1,20 +1,33 @@
 # Frontage client
 
-AHO / VSLで描画し、Go製FrontageのC APIを直接呼び出すWindows用ゲームクライアントです。5×5のローカルPvEで、25種類のカード、召喚、魔法、移動、攻撃、スキル、建設、NPC、勝敗、再挑戦まで操作できます。
+AHO / VSLで描画し、Go製FrontageのC APIを直接呼び出すWindows用ゲームクライアントです。本編のストーリーとローカルCTF、25種類のカードを使うサンプルPvE、配置プレビューをタイトルから選べます。
 
-盤面・手札・HP・マナ・合法手はGo側から取得します。ゲームのルールやNPCの判定をC++へ複製しません。
+盤面・手札・資材・合法手はGo側から取得し、ゲームのルールやNPCの判定はバックエンドで行います。本編のカードや駒にも既存の画像素材を使用します。
 
 ## 起動・操作
 
 ```powershell
 .\build\vs2026\Release\frontage_client.exe
-# 直接PvEを開く場合
+# 本編のモードを直接開く
+.\build\vs2026\Release\frontage_client.exe --story --seed 42
+.\build\vs2026\Release\frontage_client.exe --ctf --seed 42
+# サンプルPvEを直接開く
 .\build\vs2026\Release\frontage_client.exe --game --seed 1
 ```
 
+### 本編
+
+「ストーリー」またはEnterで、3×3の殲滅戦、5×5の攻城戦、7×7のボス戦を順に攻略します。勝利後にカード報酬を選び、商人での購入・除外か、祈りによる次戦の資材補給へ進みます。自陣の土地・防壁・資材はGoのルールに従って次戦に持ち越します。
+
+手札を選ぶと合法な対象マスが光ります。複数の対象があるカードは、光るマスを順に選びます。盤面の駒をクリックすると移動・攻撃先が光り、建築家を選ぶと使用可能時に「建設」が押せます。城は金枠、土地は所有色と収入、防壁は所有色とHPで表示します。右クリックで選択解除、Rで開始し直し、Escでタイトルへ戻ります。
+
+「ローカルCTF」では1台のPCで交代して操作します。「手番を終了」の後は手札を隠すので、操作する人が交代してから「手札を表示」を押します。左右の戦線に分かれた7×7盤面で、敵の城を占有して手番を終えると勝利します。
+
+### サンプルゲーム
+
 | 操作 | 動作 |
 | --- | --- |
-| タイトルの「ローカルPvEを始める」 / Enter | 対戦を開始 |
+| タイトルの「サンプルゲーム」 | サンプルPvEを開始 |
 | 手札 → 光るマスをクリック | 召喚・対象指定の魔法。転移は移動元と移動先を選択 |
 | 対象のないカード → 「このカードを使用」 | 叡智・火炎嵐などを使用 |
 | 味方ユニット → 光る移動先・敵をクリック | 移動または攻撃 |
@@ -56,24 +69,41 @@ cmake --build --preset windows-release
 既定の参照先:
 
 - AHO: `../AHO/build/windows-master-sync` のヘッダー・`build/vs2026/lib/{Debug,Release}/AHOLi.lib`・`VSL.lib`。
-- ゲームC API: `C:/Users/user/GolandProjects/frontage/build/frontage-client.h`・`.lib`・`.dll`。
+- 本編C APIはバックエンドの`build/frontage-game.h`・`.lib`・`.dll`です。
+- サンプルC APIはバックエンドの`samplegame/build/frontage-client.h`・`.lib`・`.dll`です。既定のバックエンドは`C:/Users/user/GolandProjects/frontage`です。
 - GLFWとsaitekikuukan: 指定AHOビルドの`_deps`。古い`AHO_HOME`・`VSL_HOME`環境変数は使用しません。
 
 ```powershell
-cmake --preset windows-vs2026 -DAHO_ROOT=C:/path/to/AHO -DAHO_BUILD_DIR=C:/path/to/AHO/build/vs2026 -DFRONTAGE_ENGINE_ROOT=C:/path/to/frontage -DFRONTAGE_CAPI_DIR=C:/path/to/frontage/build
+cmake --preset windows-vs2026 -DAHO_ROOT=C:/path/to/AHO -DAHO_BUILD_DIR=C:/path/to/AHO/build/vs2026 -DFRONTAGE_ENGINE_ROOT=C:/path/to/frontage -DFRONTAGE_CAPI_DIR=C:/path/to/frontage/samplegame/build -DFRONTAGE_GAME_API_DIR=C:/path/to/frontage/build
 ```
 
-Visual Studioのラッパーでは`FrontageAhoRoot`・`FrontageBackendBuild`・`FrontageGameRoot`・`FrontageCApiDir`の各MSBuildプロパティで指定できます。
+Visual Studioのラッパーでは`FrontageAhoRoot`・`FrontageBackendBuild`・`FrontageGameRoot`・`FrontageCApiDir`・`FrontageGameApiDir`の各MSBuildプロパティで指定できます。
 
-`frontage-client.dll`はビルド時にEXEの横へコピーします。DLLだけを更新した場合も、再ビルドでコピーされます。`glfw3.dll`も同じ場所へ配置します。AHOとゲームDLLは元のビルドと同じx64版を使ってください。
+`frontage-game.dll`・`frontage-client.dll`・`glfw3.dll`はビルド時にEXEの横へコピーします。DLLだけを更新した場合も、再ビルドでコピーされます。AHOとゲームDLLはx64版を使ってください。
 
 `thirdparty`には既存の`stb_image.h`・`stb_image_write.h`・`stb_truetype.h`を用意します。JSONはAHOのtinygltf依存にあるamalgamated `json.hpp`をビルド先へコピーします。`FRONTAGE_STB_INCLUDE_DIR`・`FRONTAGE_JSON_INCLUDE_DIR`で変更できます。
 
-シェーダーは`shaders/client`からビルド時にコンパイルします。素材・シェーダーのパスはビルド時に確定するため、起動ディレクトリには依存しません。現状はソースツリー内の素材を参照し、配布用パッケージ化は別途必要です。
+シェーダーは`shaders/client`からビルド時にコンパイルします。開発用ビルドはソースツリー内の素材を参照し、起動ディレクトリには依存しません。
+
+## Windows x64の試遊版ZIP
+
+生成済みの本編・サンプルDLLと、AHOのReleaseライブラリを用意します。ビルドPCではVisual Studioのx64再頒布用ランタイム、Goのライセンスファイル、Goのモジュールキャッシュにある`github.com/google/uuid@v1.6.0`のライセンスも使用します。
+
+```powershell
+cmake --preset windows-portable
+cmake --build --preset windows-portable
+cpack --config build/portable/CPackConfig.cmake -C Release
+```
+
+`build/dist/Frontage-0.2-Windows-x64-preview.zip`を展開し、フォルダー内の`frontage_client.exe`を起動します。シェーダーと画像はEXEの場所を基準に読み込みます。生成素材は採用一覧のPNGを同梱します。対象PCにはVulkan 1.3対応GPUドライバーが必要です。
+
+外部配布に向けて、静的リンクするAHO / VSLのGPLv3と、クライアントおよびバックエンドのライセンスの組み合わせを確認してください。ZIPには現行のライセンス表記を収録しています。
 
 ## バックエンドのC API
 
-Go側には`internal/samplegame`と、`lib/client/io/sample_game_api.go`・`sample_game_views.go`を追加しました。PR #22のサンプルゲームを既存エンジン上で使用し、通常サーバーのTCP PvEや既存5関数は維持しています。
+本編は`lib/game`のAPI v1を使用します。`FrontageCreateGame`へ`story`または`ctf`とシードを渡します。`state.phase`と`state.battle`に応じて描画し、`state.legal`の操作文字列をそのままDLLへ送ります。戦闘間のデッキ・金貨・領地の状態もGoから受け取ります。操作は別スレッドで処理し、終了時は呼び出しの完了を待ってセッションを閉じます。
+
+サンプルは`samplegame/lib/client/io`の専用APIを使用します。どちらのゲームもDLLから受け取ったUTF-8文字列は、同じDLLの解放関数で解放します。
 
 ゲーム生成・状態取得・操作・キャンセル・破棄・文字列解放を公開しています。`SampleGameAPIVersion()`は1です。25種への拡張も同じABIで、JSONの`catalogue`、`shield`、`poison_turns`、`move_range`、`on_summon`、`summon_value`、`skills`、`structures`、`structure_catalogue`を取得します。追加フィールドのない旧版の状態も読み込めますが、建設と建物を使うには更新済みDLLが必要です。
 
@@ -81,23 +111,26 @@ Go側には`internal/samplegame`と、`lib/client/io/sample_game_api.go`・`samp
 
 ハンドルはGoポインターではなく数値IDで、対戦ごとに独立しています。取得したUTF-8 JSONはコピー後に同じDLLの`FreeSampleGameString`で解放します。
 
-C++側は重い処理を別スレッドで呼び出し、完了した状態だけを描画します。終了・再挑戦では実行中の処理を中断し、完了を待ってハンドルを破棄します。別プロセスや標準入出力への接続は使っていません。
+サンプルの終了・再挑戦時は、キャンセルを要求し、完了を待ってハンドルを破棄します。
 
 バックエンドを変更した場合は、そのリポジトリで再生成します。
 
 ```powershell
 cd C:\Users\user\GolandProjects\frontage
-.\tools\build-windows-client.ps1
+.\tools\build-windows-game.ps1
+.\samplegame\tools\build-windows-client.ps1
 ```
 
-このスクリプトはGo/ZigでDLLとヘッダーを作り、Visual Studioの`lib.exe`でMSVC用LIBを生成します。同じソースから`build/sample-game.exe`も作ります。詳細なABI・メモリ所有権の契約はバックエンドの`lib/client/io/SAMPLE_GAME_C_API.md`を参照してください。
+各スクリプトはGo/ZigでDLLとヘッダーを作り、Visual Studioの`lib.exe`でMSVC用LIBを生成します。本編CLIは`build/frontage.exe`、サンプルCLIは`samplegame/build/sample-game.exe`に出力します。サンプルAPIの契約はバックエンドの`samplegame/lib/client/io/SAMPLE_GAME_C_API.md`を参照してください。
 
 ## 検証
 
 ```powershell
 ctest --preset windows-debug
 ctest --preset windows-release
-# 指定DLLの実ゲームをGPU上のクリックで操作
+# 本編のバックエンド用リプレイを、画面のクリックで再生
+.\build\vs2026\Debug\frontage_client.exe --verify-main-game C:/Users/user/GolandProjects/frontage/cmd/frontage/testdata build/vs2026/verification/main-game
+# サンプルDLLの実ゲームをGPU上のクリックで操作
 .\build\vs2026\Debug\frontage_client.exe --verify-engine build/vs2026/verification/dll-debug
 # タイトル・配置プレビューの描画と操作
 .\build\vs2026\Debug\frontage_client.exe --verify build/vs2026/verification/graphics-debug
@@ -105,11 +138,14 @@ ctest --preset windows-release
 
 CTestでは配置状態、ヘルプ、状態スキーマ、追加メタデータ、指定DLLのロード・メモリ所有権・不正操作の原状維持・独立した2対戦の同時戦闘・中断・破棄を確認します。建設では召喚直後の拒否、疾風後の使用可否、駒の消滅と防壁への置換、費用、占有マスへの召喚拒否を確認します。さらにシード1・2・3・7・42・99の対戦をGoのAIで進め、全25種の使用、毒・シールド状態、斥候の距離2の合法手、建設と建物破壊を確認します。
 
+`--verify-main-game`は実際のGPUピッキングで建設、ストーリー全3戦、報酬、商人での購入・除外、祈り、再開、CTFの手札の引き渡しと決着を確認し、各画面のPNGを保存します。
+
 `--verify-engine`は全25種の一覧とページ送り、スキルボタンの使用可否、建設、建物の選択、召喚、召喚酔いの拒否、疾風、移動、火球、マナと手札の消費、NPC応答、自動戦闘、勝敗、リサイズ、初期状態への再開を確認します。再開後はGoの推奨手をカード・スキル・対象マスのGPUクリックで対戦終了まで実行し、実際に現れた建物・シールド・毒・斥候の詳細画面も保存します。PNG、建設直後と最終状態のJSON、`verification.txt`を保存します。
 
 ## AHOの利用と実装の入口
 
 - `src/backend`: 指定のC APIを直接呼ぶ対戦セッションと、取得した状態。
+- `src/scene/main_game`: 本編のストーリーとCTFの画面、戦闘間の選択、CTFの手番交代。
 - `src/scene/pve`: 対戦画面。Goが返す合法手に従ってクリックをコマンドへ変換。
 - `src/drawer`: AHOのRenderContext／DrawPhase、VSLのTyped Pipeline／TypedFrameResources、AHOのImageReadback。
 - `src/resource`: AHOのTexture／Bufferを使う転送。画像のデコードと既存の文字ビットマップを画面へ渡す薄いラッパー。

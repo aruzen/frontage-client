@@ -20,14 +20,15 @@
     <FrontageAhoRoot Condition="'$(FrontageAhoRoot)'==''">$(ProjectDir)..\AHO\build\windows-master-sync</FrontageAhoRoot>
     <FrontageBackendBuild Condition="'$(FrontageBackendBuild)'==''">$(FrontageAhoRoot)\build\vs2026</FrontageBackendBuild>
     <FrontageGameRoot Condition="'$(FrontageGameRoot)'==''">$(USERPROFILE)\GolandProjects\frontage</FrontageGameRoot>
-    <FrontageCApiDir Condition="'$(FrontageCApiDir)'==''">$(FrontageGameRoot)\build</FrontageCApiDir>
+    <FrontageCApiDir Condition="'$(FrontageCApiDir)'==''">$(FrontageGameRoot)\samplegame\build</FrontageCApiDir>
+    <FrontageGameApiDir Condition="'$(FrontageGameApiDir)'==''">$(FrontageGameRoot)\build</FrontageGameApiDir>
     <OutDir>$(ProjectDir)build\vs2026\$(Configuration)\</OutDir>
     <IntDir>$(ProjectDir)build\vs2026\native\$(Configuration)\</IntDir>
-    <NMakeBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --target frontage_client -- /m /nologo /v:minimal</NMakeBuildCommandLine>
-    <NMakeReBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --clean-first --target frontage_client -- /m /nologo /v:minimal</NMakeReBuildCommandLine>
+    <NMakeBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)" -DFRONTAGE_GAME_API_DIR="$(FrontageGameApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --target frontage_client -- /m /nologo /v:minimal</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>cd /d "$(ProjectDir)"&#xD;&#xA;cmake --preset windows-vs2026 -DAHO_ROOT="$(FrontageAhoRoot)" -DAHO_BUILD_DIR="$(FrontageBackendBuild)" -DFRONTAGE_ENGINE_ROOT="$(FrontageGameRoot)" -DFRONTAGE_CAPI_DIR="$(FrontageCApiDir)" -DFRONTAGE_GAME_API_DIR="$(FrontageGameApiDir)"&#xD;&#xA;if errorlevel 1 exit /b 1&#xD;&#xA;cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --clean-first --target frontage_client -- /m /nologo /v:minimal</NMakeReBuildCommandLine>
     <NMakeCleanCommandLine>if exist "$(ProjectDir)build\vs2026\CMakeCache.txt" cmake --build "$(ProjectDir)build\vs2026" --config $(Configuration) --target clean</NMakeCleanCommandLine>
     <NMakeOutput>$(OutDir)frontage_client.exe</NMakeOutput>
-    <NMakeIncludeSearchPath>$(ProjectDir)src;$(ProjectDir)thirdparty;$(ProjectDir)build\vs2026\include;$(FrontageCApiDir);$(FrontageAhoRoot)\AHOLi\AHO\include;$(FrontageAhoRoot)\VSLi\VSL\include;$(FrontageBackendBuild)\_deps\saitekikuukan-src\include;$(FrontageBackendBuild)\_deps\aho_glfw-src\include;$(VULKAN_SDK)\Include;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+    <NMakeIncludeSearchPath>$(ProjectDir)src;$(ProjectDir)thirdparty;$(ProjectDir)build\vs2026\include;$(FrontageCApiDir);$(FrontageGameApiDir);$(FrontageAhoRoot)\AHOLi\AHO\include;$(FrontageAhoRoot)\VSLi\VSL\include;$(FrontageBackendBuild)\_deps\saitekikuukan-src\include;$(FrontageBackendBuild)\_deps\aho_glfw-src\include;$(VULKAN_SDK)\Include;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
     <NMakePreprocessorDefinitions>GLFW_DLL;NOMINMAX;WIN32_LEAN_AND_MEAN;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
     <LocalDebuggerCommand>$(OutDir)frontage_client.exe</LocalDebuggerCommand>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
@@ -48,6 +49,8 @@
     <ClCompile Include="src\obj\board.cpp" />
     <ClCompile Include="src\backend\state.cpp" />
     <ClCompile Include="src\backend\session.cpp" />
+    <ClCompile Include="src\backend\main_game.cpp" />
+    <ClCompile Include="src\scene\main_game\main_game.cpp" />
     <ClCompile Include="src\scene\pve\pve.cpp" />
     <ClCompile Include="src\scene\lobby\lobby.cpp" />
     <ClCompile Include="src\scene\game\game.cpp" />
@@ -62,6 +65,8 @@
     <ClInclude Include="src\obj\board.hpp" />
     <ClInclude Include="src\backend\state.hpp" />
     <ClInclude Include="src\backend\session.hpp" />
+    <ClInclude Include="src\backend\main_game.hpp" />
+    <ClInclude Include="src\scene\main_game\main_game.hpp" />
     <ClInclude Include="src\scene\pve\pve.hpp" />
     <ClInclude Include="src\scene\scene.hpp" />
     <ClInclude Include="src\scene\lobby\lobby.hpp" />
