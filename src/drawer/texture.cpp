@@ -43,14 +43,15 @@ struct RenderFrame {
 };
 struct Item {
     const Image* image;
-    Rect rect;
+    Quad quad;
     Color tint;
     unsigned id;
     std::optional<Rect> clip;
 };
-DrawParameters parameters(Rect rect, Color tint, unsigned id = 0, bool present = false) {
-    return {{rect.x, rect.y, rect.width, rect.height}, {tint.r, tint.g, tint.b, tint.a},
-            {0, 0, 1, 1}, {id, present ? 1u : 0u, 0, 0}};
+DrawParameters parameters(const Quad& quad, Color tint, unsigned id = 0, bool present = false) {
+    return {{quad[0].x, quad[0].y, quad[1].x, quad[1].y}, {quad[2].x, quad[2].y, quad[3].x, quad[3].y},
+        {quad[0].w, quad[1].w, quad[2].w, quad[3].w}, {tint.r, tint.g, tint.b, tint.a},
+        {id, present ? 1u : 0u, 0, 0}};
 }
 }
 
@@ -141,7 +142,16 @@ const Image& Renderer::image(const std::string& resource) {
     return *image;
 }
 void Renderer::sprite(const Image& image, Rect rect, Color tint, unsigned id, std::optional<Rect> clip) {
-    if (rect.width > 0 && rect.height > 0) _impl->items.push_back({&image, rect, tint, id, clip});
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const float right = rect.x + rect.width;
+    const float bottom = rect.y + rect.height;
+    sprite_quad(image, {{{rect.x, rect.y}, {rect.x, bottom}, {right, bottom}, {right, rect.y}}}, tint, id, clip);
+}
+void Renderer::sprite_quad(const Image& image, const Quad& quad, Color tint, unsigned id, std::optional<Rect> clip) {
+    _impl->items.push_back({&image, quad, tint, id, clip});
+}
+void Renderer::fill_quad(const Quad& quad, Color color, unsigned id, std::optional<Rect> clip) {
+    sprite_quad(*_impl->white, quad, color, id, clip);
 }
 void Renderer::fill(Rect rect, Color color, unsigned id, std::optional<Rect> clip) {
     sprite(*_impl->white, rect, color, id, clip);
@@ -195,7 +205,7 @@ RenderResult Renderer::render(aho::engine::GraphicalEngine& engine, std::optiona
         const auto scissor = d.scissor(item.clip);
         if (!scissor.width || !scissor.height) continue;
         auto draw = d.pipeline->bind_vertices(d.vertices).bind_resources(frame.descriptor, item.image->descriptor())
-            .push_constants(Pushes::Values(parameters(item.rect, item.tint, item.id)))
+            .push_constants(Pushes::Values(parameters(item.quad, item.tint, item.id)))
             .draw_indexed(d.indices, INDICES.size());
         phase << scissor << draw;
     }
@@ -212,7 +222,7 @@ RenderResult Renderer::render(aho::engine::GraphicalEngine& engine, std::optiona
     phase << vsl::command::RenderPassBegin(d.context.render_pass(), d.window.data2->frame_buffer)
           << d.context.viewport() << d.context.scissor()
           << d.presentation->bind_vertices(d.vertices).bind_resources(frame.descriptor, frame.display)
-                 .push_constants(Pushes::Values(parameters({0, 0, CANVAS_WIDTH, CANVAS_HEIGHT}, {}, 0, true)))
+                 .push_constants(Pushes::Values(parameters(Quad{}, {}, 0, true)))
                  .draw_indexed(d.indices, INDICES.size());
     const auto submitted = phase.submit();
     if (submitted == vsl::ComputePhase::SubmitResult::WANT_RECREATE_SWAPCHAIN) return {};

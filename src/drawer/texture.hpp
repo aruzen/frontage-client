@@ -23,6 +23,9 @@ public:
     const Image& image(const std::string& resource);
     void sprite(const Image& image, Rect rect, Color tint = {}, unsigned id = 0,
                 std::optional<Rect> clip = std::nullopt);
+    void sprite_quad(const Image& image, const Quad& quad, Color tint = {}, unsigned id = 0,
+                     std::optional<Rect> clip = std::nullopt);
+    void fill_quad(const Quad& quad, Color color, unsigned id = 0, std::optional<Rect> clip = std::nullopt);
     void fill(Rect rect, Color color, unsigned id = 0, std::optional<Rect> clip = std::nullopt);
     void outline(Rect rect, Color color, float thickness = 1, unsigned id = 0, std::optional<Rect> clip = std::nullopt);
     void text(const std::string& message, float x, float y, float size, Color tint = {}, unsigned id = 0,

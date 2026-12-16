@@ -1,6 +1,10 @@
 install(TARGETS frontage_client RUNTIME DESTINATION . CONFIGURATIONS Release)
 install(IMPORTED_RUNTIME_ARTIFACTS Frontage::Game Frontage::Client frontage_glfw
     RUNTIME DESTINATION . CONFIGURATIONS Release)
+if(TARGET frontage_online_runtime)
+    install(PROGRAMS "${FRONTAGE_ONLINE_CLI}" DESTINATION . RENAME frontage.exe CONFIGURATIONS Release)
+    install(FILES "${FRONTAGE_STARTER_DECK}" DESTINATION . CONFIGURATIONS Release)
+endif()
 install(FILES ${frontage_shaders} DESTINATION shaders CONFIGURATIONS Release)
 
 # Use the app-local release CRT from the Visual Studio redistributable directory.

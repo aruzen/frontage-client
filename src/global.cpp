@@ -1,12 +1,11 @@
 #include "global.hpp"
+#include <algorithm>
+#include <array>
 #include <stdexcept>
-#ifdef FRONTAGE_PORTABLE
 #include <Windows.h>
-#endif
+#include <commdlg.h>
 
 namespace frontage {
-namespace {
-#ifdef FRONTAGE_PORTABLE
 const std::filesystem::path& executable_directory() {
     static const auto path = [] {
         for (DWORD capacity = 512; capacity <= 32768; capacity *= 2) {
@@ -22,7 +21,7 @@ const std::filesystem::path& executable_directory() {
     }();
     return path;
 }
-#endif
+namespace {
 const std::filesystem::path& shader_directory() {
 #ifdef FRONTAGE_PORTABLE
     static const auto path = executable_directory() / "shaders";
@@ -54,5 +53,28 @@ std::filesystem::path shader_path(std::string_view relative) {
 }
 std::filesystem::path screenshot_path() {
     return shader_directory().parent_path() / "screenshots/frontage.png";
+}
+namespace {
+std::filesystem::path choose_file(bool save, const wchar_t* filter) {
+    std::array<wchar_t, 32768> filename{};
+    if (save) std::ranges::copy(L"frontage-replay.jsonl", filename.begin());
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = GetActiveWindow();
+    dialog.lpstrFilter = filter;
+    dialog.lpstrFile = filename.data();
+    dialog.nMaxFile = DWORD(filename.size());
+    dialog.lpstrDefExt = L"jsonl";
+    dialog.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    if (save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog)) return filename.data();
+    if (CommDlgExtendedError() != 0) throw std::runtime_error("ファイル選択画面を開けませんでした");
+    return {};
+}
+}
+std::filesystem::path choose_replay_file(bool save) {
+    return choose_file(save, L"Frontage リプレイ (*.jsonl)\0*.jsonl\0すべてのファイル (*.*)\0*.*\0");
+}
+std::filesystem::path choose_deck_file() {
+    return choose_file(false, L"デッキまたはストーリーのリプレイ (*.json;*.jsonl)\0*.json;*.jsonl\0すべてのファイル (*.*)\0*.*\0");
 }
 }

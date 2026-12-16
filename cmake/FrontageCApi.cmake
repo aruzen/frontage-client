@@ -36,6 +36,23 @@ endfunction()
 
 frontage_import_api(Client frontage-client "${FRONTAGE_CAPI_DIR}" SampleGameAPIVersion samplegame/tools/build-windows-client.ps1)
 frontage_import_api(Game frontage-game "${FRONTAGE_GAME_API_DIR}" FrontageGameAPIVersion tools/build-windows-game.ps1)
+
+set(FRONTAGE_ONLINE_CLI "${FRONTAGE_GAME_API_DIR}/frontage.exe" CACHE FILEPATH "Frontage CLI with online matchmaking support")
+if(EXISTS "${FRONTAGE_ONLINE_CLI}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FRONTAGE_ONLINE_CLI}")
+    set(FRONTAGE_STARTER_DECK "${CMAKE_CURRENT_BINARY_DIR}/frontage-starter-deck.json")
+    execute_process(COMMAND "${FRONTAGE_ONLINE_CLI}" -starter-deck 1
+        OUTPUT_FILE "${FRONTAGE_STARTER_DECK}" RESULT_VARIABLE starter_deck_result ERROR_QUIET)
+    if(starter_deck_result STREQUAL "0")
+        add_custom_target(frontage_online_runtime
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${FRONTAGE_ONLINE_CLI}"
+                "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/frontage.exe"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${FRONTAGE_STARTER_DECK}"
+                "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
+            VERBATIM)
+    endif()
+endif()
 function(frontage_copy_capi target)
     add_dependencies(${target} frontage_Client_runtime)
 endfunction()

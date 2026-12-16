@@ -2,6 +2,7 @@
 #include "global.hpp"
 #include "scene/game/game.hpp"
 #include "scene/lobby/lobby.hpp"
+#include "scene/lobby/online_dialog.hpp"
 #include "scene/main_game/main_game.hpp"
 #include "scene/pve/pve.hpp"
 #include <AHO/engine/standard_engine.hpp>
@@ -24,21 +25,41 @@ struct Options {
     bool help = false;
     SceneID initial = SceneID::LOBBY;
     std::filesystem::path verify, verify_engine, screenshot;
-    std::filesystem::path verify_main_game, replays;
+    std::filesystem::path verify_main_game, replays, replay;
+    backend::OnlineOptions online;
     std::int64_t seed = 1;
 };
-Options parse_options(int argc, char** argv) {
+Options parse_options(const std::vector<std::string>& argv) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
+    const auto argc = argv.size();
+    for (size_t i = 1; i < argc; ++i) {
         const std::string_view argument(argv[i]);
         if (argument == "--help") options.help = true;
-        else if (argument == "--game" || argument == "--story" || argument == "--ctf" || argument == "--sandbox") {
+        else if (argument == "--game" || argument == "--story" || argument == "--ctf" || argument == "--sandbox" ||
+                 argument == "--duel" || argument == "--siege") {
             if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
             if (argument == "--game") options.initial = SceneID::PVE;
             if (argument == "--story") options.initial = SceneID::STORY;
             if (argument == "--ctf") options.initial = SceneID::CTF;
+            if (argument == "--duel") options.initial = SceneID::DUEL;
+            if (argument == "--siege") options.initial = SceneID::SIEGE;
             if (argument == "--sandbox") options.initial = SceneID::LOCAL_GAME;
         }
+        else if (argument == "--replay" && i + 1 < argc) {
+            if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
+            options.initial = SceneID::REPLAY;
+            options.replay = utf8_path(argv[++i]);
+        }
+        else if (argument == "--online" && i + 2 < argc) {
+            if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
+            options.initial = SceneID::ONLINE;
+            options.online.address = utf8_path(argv[++i]).wstring();
+            options.online.mode = backend::read_mode(argv[++i]);
+            if (options.online.address.empty() || options.online.mode == backend::Mode::STORY)
+                throw std::invalid_argument("--online requires ADDRESS and duel, siege, or ctf");
+        }
+        else if (argument == "--deck" && i + 1 < argc) options.online.deck = utf8_path(argv[++i]);
+        else if (argument == "--tls") options.online.tls = true;
         else if (argument == "--seed" && i + 1 < argc) {
             const std::string_view value(argv[++i]);
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.seed);
@@ -64,6 +85,8 @@ Options parse_options(int argc, char** argv) {
         verification_modes > 1))
         throw std::invalid_argument("Verification options must be used on their own");
     if (!options.screenshot.empty() && !options.frames) options.frames = 1;
+    if (options.initial != SceneID::ONLINE && (!options.online.deck.empty() || options.online.tls))
+        throw std::invalid_argument("--deck and --tls require --online");
     return options;
 }
 struct WindowGuard {
@@ -462,6 +485,16 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
         ++clicks;
         return game.activate(id);
     };
+    const auto cell_hit = [&](unsigned cell) {
+        const auto [x, y] = game.cell_center(cell);
+        return Rect{x - 1, y - 1, 2, 2};
+    };
+    const auto click_cell = [&](unsigned cell) {
+        const auto id = frame(game, cell_hit(cell));
+        if (id != cell + 1) throw std::runtime_error("Wrong projected cell ID at " + game.state().cells.at(cell).position);
+        ++clicks;
+        game.activate(id);
+    };
     const auto wait_ready = [&] {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (game.status() != backend::Stage::READY) {
@@ -477,10 +510,17 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
         const auto found = std::ranges::find(legal, text, &backend::MainCommand::text);
         if (found == legal.end()) throw std::runtime_error("Replay command is not legal: " + text);
         const auto command = *found;
-        if (command.kind == "end") click(MainGameScene::END_TURN);
+        if (command.kind == "leader") {
+            click(MainGameScene::leader_rect(command.index));
+            click(MainGameScene::CONFIRM_LEADER);
+        } else if (command.kind == "end") click(MainGameScene::END_TURN);
         else if (command.kind == "merchant") click(MainGameScene::LEFT_CHOICE);
         else if (command.kind == "pray") click(MainGameScene::RIGHT_CHOICE);
-        else if (command.kind == "reward" || command.kind == "buy") click(MainGameScene::choice_rect(command.index));
+        else if (command.kind == "reward" || command.kind == "buy") {
+            const auto index = size_t(command.index);
+            for (size_t page = 0; page < index / MainGameScene::OFFER_PAGE_SIZE; ++page) click(MainGameScene::NEXT_OFFER_PAGE);
+            click(MainGameScene::choice_rect(index % MainGameScene::OFFER_PAGE_SIZE));
+        }
         else if (command.kind == "skip" || command.kind == "leave") click(MainGameScene::SKIP);
         else if (command.kind == "remove") {
             click(MainGameScene::REMOVE);
@@ -489,9 +529,10 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
             click(MainGameScene::deck_rect(index % MainGameScene::PAGE_SIZE));
         } else {
             if (command.kind == "play") click(MainGameScene::hand_rect(command.index));
-            if (command.source) click(game.cell_rect(*command.source));
-            if (command.kind == "skill") click(MainGameScene::BUILD);
-            for (const auto target : command.targets) click(game.cell_rect(target));
+            if (command.source) click_cell(*command.source);
+            if (command.kind == "skill") click(MainGameScene::SKILL);
+            if (command.skill == "flare") frame(game, std::nullopt, "00b-skill-targeting.png");
+            for (const auto target : command.targets) click_cell(target);
         }
         if (game.status() != backend::Stage::BUSY) throw std::runtime_error("Replay did not submit: " + text);
         wait_ready();
@@ -515,14 +556,67 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
 
     using backend::Phase;
     open(LobbyScene::STORY_BUTTON, SceneID::STORY);
+    const bool leaders = game.state().phase == Phase::LEADER_SELECT;
+    const bool factions = leaders && !game.state().leader_choices.front().starter_cards.empty();
+    unsigned construction_cell = 6;
+    if (leaders) {
+        check(game.state().cells.empty() && game.state().select_side == 0 && game.state().leader_choices.size() == 12,
+            "Leader selection appeared after the board was created");
+        click(MainGameScene::leader_rect(1));
+        frame(game, std::nullopt, "00-leaders.png");
+        click(MainGameScene::CONFIRM_LEADER);
+        wait_ready();
+        check(game.state().leaders[0] && game.state().leaders[0]->skill == "flare", "Wrong leader was assigned");
+        play(factions ? "play 2 C3" : "play 5 C3");
+        play("end");
+        const auto& land = game.state().cells.at(8).land;
+        const std::string material = factions ? "PYRO" : "NATURO";
+        check(land && land->material == material && game.state().players[0].materials.at(material) >= 1,
+            "Land income did not retain its material type");
+        const auto flare = std::ranges::find(game.state().legal, "flare", &backend::MainCommand::skill);
+        check(flare != game.state().legal.end() && flare->targets.size() == 1, "Missing target for the leader skill");
+        const auto command = *flare;
+        const auto cell = command.targets.front();
+        const auto hp = game.state().cells.at(cell).piece.value().hp;
+        play(command.text);
+        const auto& target = game.state().cells.at(cell).piece;
+        check(target && target->hp == hp - 2, "Targeted leader skill did not hit the chosen unit");
+        frame(game, std::nullopt, "00b-leader-skill.png");
+        if (!factions) {
+            open(LobbyScene::STORY_BUTTON, SceneID::STORY);
+            play("leader 1");
+            play("play 5 C3");
+            play("end");
+            play("end");
+            play("play 6 C3");
+            construction_cell = 8;
+        }
+    } else play("play 3 A3");
     frame(game, std::nullopt, "01-story.png");
-    play("play 3 A3");
-    click(game.cell_rect(6));
-    check(frame(game, MainGameScene::BUILD) == 0, "Construction was enabled before the architect could act");
-    play("end");
-    play("skill A3 build");
-    const auto& built = game.state().cells.at(6);
-    check(!built.piece && built.land && built.wall && built.wall->side == 0,
+    if (factions) {
+        open(LobbyScene::CTF_BUTTON, SceneID::CTF);
+        play("leader 9");
+        play("leader 6");
+        click(MainGameScene::CONTINUE);
+        play("end");
+        click(MainGameScene::CONTINUE);
+        if (game.state().cells.at(7).piece) play("play 1 A2");
+        else {
+            play("play 2 A2");
+            play("play 1 A3");
+            click_cell(14);
+            check(frame(game, MainGameScene::SKILL) == 0, "Construction was enabled before the builder could act");
+        }
+        play("skill A2 build");
+        construction_cell = 7;
+    } else {
+        click_cell(construction_cell);
+        check(frame(game, MainGameScene::SKILL) == 0, "Construction was enabled before the architect could act");
+        play("end");
+        play(leaders ? "skill C3 build" : "skill A3 build");
+    }
+    const auto& built = game.state().cells.at(construction_cell);
+    check(!built.piece && built.land && built.wall && built.wall->side == (factions ? 1u : 0u),
         "Construction did not replace the architect while preserving the land");
     frame(game, std::nullopt, "01b-wall.png");
     open(LobbyScene::STORY_BUTTON, SceneID::STORY);
@@ -544,13 +638,18 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
     frame(game, std::nullopt, "06-victory.png");
     click(MainGameScene::CONTINUE);
     wait_ready();
-    check(game.state().stage == 1 && game.state().size == 3, "Story restart did not restore its opening board");
+    check(leaders ? game.state().phase == Phase::LEADER_SELECT :
+        game.state().stage == 1 && game.state().size == 3, "Story restart did not restore its opening screen");
 
     for (const auto& command : story) {
         play(command);
         if (game.state().phase == Phase::MERCHANT) break;
     }
     check(game.state().phase == Phase::MERCHANT, "Story replay did not reach the merchant");
+    if (factions) {
+        for (int page = 0; page < 5; ++page) click(MainGameScene::NEXT_OFFER_PAGE);
+        frame(game, std::nullopt, "03b-merchant-pages.png");
+    }
     auto remaining = game.state().deck;
     check(remaining.size() > MainGameScene::PAGE_SIZE, "Merchant replay deck does not have a second page");
     remaining.erase(remaining.begin() + MainGameScene::PAGE_SIZE);
@@ -560,21 +659,73 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
         "Merchant removed the wrong card from the second page");
 
     open(LobbyScene::CTF_BUTTON, SceneID::CTF);
-    frame(game, std::nullopt, "07-ctf.png");
+    if (!leaders) frame(game, std::nullopt, "07-ctf.png");
     unsigned handoffs = 0;
-    for (const auto& command : replay_lines("ctf-seed42.txt")) {
+    bool saw_required_lands = false;
+    const auto ctf = replay_lines("ctf-seed42.txt");
+    for (const auto& command : ctf) {
         play(command);
         if (game.awaiting_handoff()) {
             check(frame(game, MainGameScene::hand_rect(0), handoffs ? nullptr : "08-handoff.png") == 0,
                 "CTF hand was exposed during player handoff");
             click(MainGameScene::CONTINUE);
             check(!game.awaiting_handoff(), "Incoming player could not reveal the hand");
+            if (leaders && handoffs == 0) {
+                frame(game, std::nullopt, "07-ctf.png");
+                check(frame(game, cell_hit(3)) == 0, "The projected divider must not be clickable");
+            }
             ++handoffs;
+        }
+        if (leaders && !saw_required_lands && game.state().phase == Phase::BATTLE) {
+            const auto& hand = game.state().hand;
+            const auto card = std::ranges::find(hand, "ember_treant", &backend::MainCard::key);
+            if (card != hand.end()) {
+                check(card->material_cost.at("PYRO") == 1 && card->material_cost.at("NATURO") == 1 &&
+                    card->required_lands.size() == 2, "Missing multi-material cost or land requirements");
+                const auto index = size_t(card - hand.begin());
+                check(!game.state().find("play", int(index)), "Card was playable without its required lands");
+                click(MainGameScene::hand_rect(index));
+                frame(game, std::nullopt, "08b-required-lands.png");
+                click(MainGameScene::hand_rect(index));
+                saw_required_lands = true;
+            }
         }
     }
     check(handoffs > 0 && game.state().phase == Phase::ENDED && game.state().winner == 0,
         "CTF did not reach the expected result");
+    if (leaders) check(handoffs > 1 && game.state().leaders[0] && game.state().leaders[1] && (factions || saw_required_lands),
+        "CTF replay did not cover both leader choices and the expected cards");
     frame(game, std::nullopt, "09-ctf-result.png");
+    if (game.can_save_replay()) {
+        const auto path = options.verify_main_game / "ctf-recorded.jsonl";
+        check(frame(game, MainGameScene::SAVE_REPLAY) != 0, "Replay save button was missing at the result");
+        game.save_replay(path);
+        game.save_replay(path);
+        const auto recorded = backend::load_replay(path);
+        check(recorded.mode == backend::Mode::CTF && recorded.frames.size() == ctf.size() + 1 &&
+            recorded.frames.front().command.empty() && recorded.frames.back().command == ctf.back(),
+            "Recorded frames did not match the live game");
+        check(game.open_replay(path) && game.status() == backend::Stage::READY, "Saved replay could not be opened");
+        check(game.state().phase == Phase::LEADER_SELECT, "Replay did not start at the recorded first frame");
+        check(click(MainGameScene::REPLAY_NEXT) == SceneID::REPLAY && game.state().select_side == 1,
+            "Replay did not advance to the second leader choice");
+        click(MainGameScene::REPLAY_PREVIOUS);
+        check(game.state().select_side == 0, "Replay did not return to the initial leader choice");
+        click(MainGameScene::REPLAY_PLAY);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (game.state().select_side == 0 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            game.poll();
+        }
+        check(game.state().select_side == 1, "Replay autoplay did not advance");
+        click(MainGameScene::REPLAY_LAST);
+        check(game.state().phase == Phase::ENDED && game.state().winner == 0, "Replay lost the recorded result");
+        check(frame(game, MainGameScene::END_TURN) == 0, "Replay allowed a live turn command");
+        frame(game, std::nullopt, "10-replay-result.png");
+        click(MainGameScene::REPLAY_FIRST);
+        check(game.state().phase == Phase::LEADER_SELECT && game.state().select_side == 0, "Replay did not rewind");
+        std::cout << "Replay verification passed: " << recorded.frames.size() << " recorded states, save, rewind and autoplay\n";
+    }
     std::cout << "Main-game UI verification passed: construction, 3 story battles, reward, merchant buy and remove, prayer, "
               << "restart, CTF result, " << handoffs << " private handoffs and " << clicks << " GPU clicks\n";
 }
@@ -602,21 +753,34 @@ int run(const Options& options) {
     unsigned hovered = 0;
     size_t hover_generation = 0, frames = 0;
     SceneID hover_scene = current;
-    const auto in_main_game = [](SceneID scene) { return scene == SceneID::STORY || scene == SceneID::CTF; };
+    const auto local_main_game = [](SceneID scene) {
+        return scene == SceneID::STORY || scene == SceneID::CTF || scene == SceneID::DUEL || scene == SceneID::SIEGE;
+    };
+    const auto in_main_game = [&](SceneID scene) {
+        return local_main_game(scene) || scene == SceneID::REPLAY || scene == SceneID::ONLINE;
+    };
     const auto active_scene = [&]() -> Scene& {
         if (in_main_game(current)) return main_game;
         return scene_for(current, lobby, game, &pve);
     };
-    const auto transition = [&](SceneID next) {
+    auto last_online = options.online;
+    const auto transition = [&](SceneID next, bool initial = false) {
+        if (next == SceneID::REPLAY && !main_game.open_replay(initial ? options.replay : std::filesystem::path{})) return;
+        if (next == SceneID::ONLINE && !initial) {
+            auto selected = last_online;
+            if (!configure_online_match(selected)) return;
+            last_online = std::move(selected);
+        }
         if (current == SceneID::PVE && next != SceneID::PVE) pve.stop();
         if (in_main_game(current) && current != next) main_game.stop();
         if (next == SceneID::PVE && current != SceneID::PVE) {
             renderer.clear(); pve.draw(renderer, 0); renderer.clear(); pve.start();
         }
-        if (in_main_game(next) && current != next) main_game.start(next);
+        if (local_main_game(next) && current != next) main_game.start(next);
+        if (next == SceneID::ONLINE) main_game.start_online(last_online);
         current = next; hover.reset(); hovered = 0;
     };
-    if (options.initial != SceneID::LOBBY) transition(options.initial);
+    if (options.initial != SceneID::LOBBY) transition(options.initial, true);
     auto previous = std::chrono::steady_clock::now();
     while (aho::Window::Update() && window && current != SceneID::STOP) {
         inputs.update();
@@ -712,11 +876,18 @@ int run(const Options& options) {
     return 0;
 }
 }
-int main(int argc, char** argv) {
+int wmain(int argc, wchar_t** argv) {
     try {
-        const auto options = parse_options(argc, argv);
+        std::vector<std::string> arguments;
+        arguments.reserve(size_t(argc));
+        for (int i = 0; i < argc; ++i) {
+            const auto utf8 = std::filesystem::path(argv[i]).u8string();
+            arguments.emplace_back(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+        }
+        const auto options = parse_options(arguments);
         if (options.help) {
-            std::cout << "frontage_client [--story | --ctf | --game | --sandbox] [--seed N] [--frames N] [--screenshot PATH]\n"
+            std::cout << "frontage_client [--story | --duel | --siege | --ctf | --game | --sandbox | --replay FILE] [--seed N] [--frames N] [--screenshot PATH]\n"
+                         "frontage_client --online HOST:PORT duel|siege|ctf [--deck FILE] [--tls]\n"
                          "frontage_client --verify DIRECTORY\n"
                          "frontage_client --verify-engine DIRECTORY [--seed N]\n"
                          "frontage_client --verify-main-game REPLAY_DIRECTORY OUTPUT_DIRECTORY\n"
