@@ -7,15 +7,19 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_pack import ROOT, TOOLS, specifications
+from generate_pack import PACKS, ROOT, load_pack, specifications
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=Path, default=ROOT / "build/art/contact-sheet.png")
+    parser.add_argument("--pack", choices=PACKS, default="sample")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if args.out is None:
+        filename = "contact-sheet.png" if args.pack == "sample" else "main-game-contact-sheet.png"
+        args.out = ROOT / "build/art" / filename
     catalogue = json.loads((ROOT / "resource/image/generated/catalogue.json").read_text(encoding="utf-8"))["assets"]
-    expected = list(specifications(json.loads((TOOLS / "pack.json").read_text(encoding="utf-8"))))
+    expected = list(specifications(load_pack(args.pack)))
     missing = {item["key"] for item in expected} - catalogue.keys()
     if missing:
         raise ValueError("Missing selected artwork: " + ", ".join(sorted(missing)))
@@ -46,7 +50,9 @@ def main():
                 "variation": round(variation, 2), "elapsed_seconds": metadata["elapsed_seconds"]})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(args.out)
-    summary = {"assets": len(entries), "cards": sum(item["key"].startswith("card.") and item["key"] != "card.core" for item in entries),
+    leaders = sum(item["key"].startswith("card.leader_") or item["key"] == "card.boss" for item in entries)
+    cards = sum(item["key"].startswith("card.") and item["key"] != "card.core" for item in entries) - leaders
+    summary = {"assets": len(entries), "cards": cards, "leaders": leaders,
         "total_generation_seconds": round(sum(item["elapsed_seconds"] for item in entries), 2), "files": entries}
     args.out.with_suffix(".json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Verified {summary['assets']} unique PNGs, {summary['cards']} card images; contact sheet: {args.out}")

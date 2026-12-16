@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "855d0222-2474-47d4-8a98-9155b5d68ebe",
+  "prompt": "Asset for Frontage, a tactical fantasy board game. Square pixel sprite of one cute fantasy character at a three-quarter angle, seen slightly from above. A big head and a little of the torso take up most of the image. Entire head and signature silhouette visible, open expressive eyes. Plain dark teal background with generous headroom and clean corners. The character is easy to recognize at 64 pixels.\nA daring scarlet raider with dark cropped hair, a torn crimson head scarf, asymmetrical black leather shoulders and an oversized red axe head behind one shoulder.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark.",
+  "seed": 121514,
+  "width": 768,
+  "height": 768,
+  "elapsed_seconds": 3.05,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "Asset for Frontage, a tactical fantasy board game. Square pixel sprite of one cute fantasy character at a three-quarter angle, seen slightly from above. A big head and a little of the torso take up most of the image. Entire head and signature silhouette visible, open expressive eyes. Plain dark teal background with generous headroom and clean corners. The character is easy to recognize at 64 pixels.\nA daring scarlet raider with dark cropped hair, a torn crimson head scarf, asymmetrical black leather shoulders and an oversized red axe head behind one shoulder.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 121514
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 768,
+        "height": 768
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 768,
+        "height": 768,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/blood_reaver"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "blood_reaver_00001_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 768,
+      "height": 768
+    },
+    "id": "7f0df3ef-2e2b-49cd-930b-596282ae2abd"
+  },
+  "sha256": "a86c44756643bcb6373bd0d775622f3f5ceb078abf66787a5ae4cbce1c471d09",
+  "model_license": "Apache-2.0"
+}

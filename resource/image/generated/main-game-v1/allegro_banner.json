@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "bab38719-27b6-4621-b8db-037ad5f264c1",
+  "prompt": "Asset for Frontage, a tactical fantasy board game. One bold fantasy spell symbol, centered and isolated on a flat uninterrupted dark teal background extending to every edge. The action is visible in the silhouette, with a few large shapes and clear space around them. Square sprite readable at 48 pixels.\nA bold scarlet battle flag on a simple pale pole rising diagonally. A bright cream diamond sits in the middle of the sweeping red cloth and golden tassels lift in the wind.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark.",
+  "seed": 121559,
+  "width": 768,
+  "height": 768,
+  "elapsed_seconds": 3.22,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "Asset for Frontage, a tactical fantasy board game. One bold fantasy spell symbol, centered and isolated on a flat uninterrupted dark teal background extending to every edge. The action is visible in the silhouette, with a few large shapes and clear space around them. Square sprite readable at 48 pixels.\nA bold scarlet battle flag on a simple pale pole rising diagonally. A bright cream diamond sits in the middle of the sweeping red cloth and golden tassels lift in the wind.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 121559
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 768,
+        "height": 768
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 768,
+        "height": 768,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/allegro_banner"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "allegro_banner_00001_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 768,
+      "height": 768
+    },
+    "id": "46e9fdb8-50eb-46fe-8561-2e62f744ce24"
+  },
+  "sha256": "b600682aa3935208b3a35c8495827cf63dc89518df8c1bb67db9f19231cde077",
+  "model_license": "Apache-2.0"
+}

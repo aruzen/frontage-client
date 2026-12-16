@@ -26,6 +26,10 @@ $artPython = Join-Path $env:USERPROFILE 'AI/ComfyUI_windows_portable/python_embe
 # 採用画像を検証し、一覧画像を作る
 & $artPython -s .\tools\art\review_pack.py
 
+# 本編の素材を生成・再開し、一覧画像を作る
+& $artPython -s .\tools\art\generate_pack.py --pack main-game
+& $artPython -s .\tools\art\review_pack.py --pack main-game
+
 # 開いているゲームを終了してから起動する
 .\build\vs2026\Release\frontage_client.exe --game --seed 1
 
@@ -48,24 +52,24 @@ $artPython = Join-Path $env:USERPROFILE 'AI/ComfyUI_windows_portable/python_embe
 | VAE | `flux2-vae.safetensors` |
 | 接続先 | `http://127.0.0.1:8188` |
 | 基本生成設定 | Euler、4ステップ、CFG 1.0、1枚ずつ生成 |
-| 基本サイズ | カード・駒・建物・地面は1024×1024、タイトルは1280×800 |
-| 素材の定義 | [`tools/art/pack.json`](../tools/art/pack.json) |
+| 基本サイズ | 本編のカード・リーダーは768×768。サンプルのカード・駒・建物・地面は1024×1024、タイトルは1280×800 |
+| 素材の定義 | [サンプルの素材](../tools/art/pack.json)、[本編の素材](../tools/art/main-game-pack.json) |
 | 個別プロンプト | [`tools/art/prompts/`](../tools/art/prompts/) |
 | 生成物 | `resource/image/generated/<revision>/` |
 | ゲームの採用一覧 | [`resource/image/generated/catalogue.json`](../resource/image/generated/catalogue.json) |
 | 試作の保存先 | `output/local-art/`。Gitの対象外 |
-| 確認用一覧 | `build/art/contact-sheet.png` と `contact-sheet.json`。Gitの対象外 |
+| 確認用一覧 | サンプルは `build/art/contact-sheet.png`、本編は `build/art/main-game-contact-sheet.png`。どちらも隣に検証結果のJSONを保存。Gitの対象外 |
 
 導入・生成時に動作確認したGPUはRTX 4070、VRAM 12GBです。ComfyUI同梱のPythonを使うため、システムのPythonへ機械学習用パッケージを追加する必要はありません。上のコマンドで使う`$artPython`には、その同梱Pythonのパスを設定しています。
 
 起動スクリプトはローカル接続に限定し、`--offline`・`--disable-all-custom-nodes`を指定します。初回のモデル取得にはインターネット接続が必要ですが、導入済みモデルでの生成はこのPC内で行います。
 
-現在の素材定義はカード25点と、コア・防壁・地面2点・タイトル背景の計30点です。素材数や採用版の正本は`pack.json`と`catalogue.json`です。
+サンプルはカード25枚とコア・防壁・地面2点・タイトル背景の計30点です。本編はカード67枚、選択リーダー12人、敵将1人の計80点です。パックの定義で生成する素材を管理し、共通の`catalogue.json`でゲームに採用する版を指定します。
 
 ## 新しいカードの画像を追加する
 
 1. バックエンドが返すカードの`key`を確認します。カード名ではなく、`soldier`のような識別子を使います。
-2. `pack.json`の`portraits`または`icons`へ1件追加します。人物・ユニットは`portraits`、魔法の紋章などは`icons`です。
+2. 本編は`main-game-pack.json`、サンプルは`pack.json`へ1件追加します。人物・ユニットは`portraits`、呪文は`icons`、本編の土地は`lands`です。
 3. そのキーだけ生成し、一覧とゲーム画面で確認します。
 
 例えばバックエンドに`knight`というカードを追加した場合、`portraits`配列へ次の要素を追加します。既存要素との間にカンマを入れてください。
@@ -84,7 +88,9 @@ $artPython = Join-Path $env:USERPROFILE 'AI/ComfyUI_windows_portable/python_embe
 & $artPython -s .\tools\art\review_pack.py
 ```
 
-この例では`resource/image/generated/v1/knight.png`などが作られ、採用一覧に`card.knight`が自動登録されます。`portraits`・`icons`の`key`には`card.`を付けません。ゲームを再起動すると、対応するカード・駒に画像が表示されます。
+本編のカードなら生成・確認コマンドの両方に`--pack main-game`を付けます。本編のカードとリーダーは、盤上で顔や効果を見分けやすい大きさと配色を共通の指示にしています。土地は斜め上から見た小さな風景として描きます。
+
+この例では`resource/image/generated/v1/knight.png`などが作られ、採用一覧に`card.knight`が自動登録されます。`portraits`・`icons`・`lands`の`key`にはバックエンドの識別子をそのまま記入します。ゲームを再起動すると、対応するカード・駒に画像が表示されます。
 
 既存のカード表示に画像を追加するだけなら、C++の編集や再ビルドは不要です。カード自体の追加・能力・合法手はバックエンド側の仕事です。バックエンドを更新した場合のDLL生成・取り込みは[README](../README.md#バックエンドのc-api)を参照してください。
 

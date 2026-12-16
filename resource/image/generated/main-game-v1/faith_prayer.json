@@ -1,0 +1,158 @@
+{
+  "generator": "local ComfyUI / FLUX.2 klein 4B FP8",
+  "prompt_id": "7e0dd2d7-ff0c-43ab-94b9-df92ddafb1d4",
+  "prompt": "Asset for Frontage, a tactical fantasy board game. One bold fantasy spell symbol, centered and isolated on a flat uninterrupted dark teal background extending to every edge. The action is visible in the silhouette, with a few large shapes and clear space around them. Square sprite readable at 48 pixels.\nTwo cream-robed hands open under a gold and pale lavender star of renewal. The fingers form two simple cupped silhouettes beneath the soft square glow.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark.",
+  "seed": 121561,
+  "width": 768,
+  "height": 768,
+  "elapsed_seconds": 3.03,
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b-fp8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "text": "Asset for Frontage, a tactical fantasy board game. One bold fantasy spell symbol, centered and isolated on a flat uninterrupted dark teal background extending to every edge. The action is visible in the silhouette, with a few large shapes and clear space around them. Square sprite readable at 48 pixels.\nTwo cream-robed hands open under a gold and pale lavender star of renewal. The fingers form two simple cupped silhouettes beneath the soft square glow.\nHandcrafted 16-bit fantasy tactics pixel art drawn on a low resolution pixel grid and enlarged with nearest-neighbor scaling. Use conspicuous crisp square pixel clusters, dark navy outlines, flat shadow and highlight tones, and bold color blocking. Adorable expressive proportions and a strong heroic silhouette. Cohesive limited palette with dark blue-green shadows. One subject only. No writing, letters, numerals, border, panel, logo, or watermark."
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "cfg": 1.0
+      }
+    },
+    "7": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 121561
+      }
+    },
+    "8": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "9": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 768,
+        "height": 768
+      }
+    },
+    "10": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 768,
+        "height": 768,
+        "batch_size": 1
+      }
+    },
+    "11": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "7",
+          0
+        ],
+        "guider": [
+          "6",
+          0
+        ],
+        "sampler": [
+          "8",
+          0
+        ],
+        "sigmas": [
+          "9",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "11",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "12",
+          0
+        ],
+        "filename_prefix": "frontage/faith_prayer"
+      }
+    }
+  },
+  "source_image": {
+    "filename": "faith_prayer_00001_.png",
+    "subfolder": "frontage",
+    "type": "output",
+    "metadata": {
+      "kind": "image",
+      "width": 768,
+      "height": 768
+    },
+    "id": "503d7ee4-8c3c-47e8-82b4-3c67b4cee1d4"
+  },
+  "sha256": "1c7c76d67d1baa51f3720f2c107b7a0c1b1b640ab74136e9add1ddb1568c3336",
+  "model_license": "Apache-2.0"
+}
