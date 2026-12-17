@@ -70,7 +70,11 @@ private:
 
     bool reviewing() const { return _replay.has_value() || !_replay_error.empty(); }
     bool online() const { return _scene == SceneID::ONLINE; }
+    bool computer() const { return _scene == SceneID::AI_DUEL || _scene == SceneID::AI_CTF; }
     bool versus() const { return _mode != backend::Mode::STORY; }
+    // "あなた" and "AI" against the computer, otherwise the player number.
+    std::string side_name(unsigned side) const;
+    std::string result_text(const backend::MainState& state) const;
     void seek_replay(size_t step);
     void draw_replay_controls(Renderer& renderer, unsigned hovered);
     SceneID activate_replay(unsigned id);

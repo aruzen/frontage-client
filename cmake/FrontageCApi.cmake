@@ -53,6 +53,25 @@ if(EXISTS "${FRONTAGE_ONLINE_CLI}")
             VERBATIM)
     endif()
 endif()
+
+# Released models for "AIと対戦". The client loads them from models/ beside the executable.
+set(FRONTAGE_MODEL_DIR "${FRONTAGE_ENGINE_ROOT}/rl/models" CACHE PATH "Directory containing duel.safetensors and ctf.safetensors")
+set(FRONTAGE_MODELS)
+foreach(model duel ctf)
+    if(EXISTS "${FRONTAGE_MODEL_DIR}/${model}.safetensors")
+        list(APPEND FRONTAGE_MODELS "${FRONTAGE_MODEL_DIR}/${model}.safetensors")
+    endif()
+endforeach()
+if(FRONTAGE_MODELS)
+    add_custom_target(frontage_models_runtime
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/models"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${FRONTAGE_MODELS} "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/models"
+        VERBATIM)
+    message(STATUS "Frontage models: ${FRONTAGE_MODELS}")
+else()
+    message(STATUS "Frontage models: none in ${FRONTAGE_MODEL_DIR}; AI matches are disabled")
+endif()
+
 function(frontage_copy_capi target)
     add_dependencies(${target} frontage_Client_runtime)
 endfunction()

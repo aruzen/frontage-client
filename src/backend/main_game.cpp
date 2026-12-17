@@ -1,4 +1,5 @@
 #include "main_game.hpp"
+#include "../global.hpp"
 #include <frontage-game.h>
 #include <Windows.h>
 #include <algorithm>
@@ -38,6 +39,28 @@ const ReplayExports& replay_exports() {
         if (const auto module = GetModuleHandleW(L"frontage-game.dll")) {
             result.start = reinterpret_cast<decltype(result.start)>(GetProcAddress(module, "FrontageStartGameReplay"));
             result.get = reinterpret_cast<decltype(result.get)>(GetProcAddress(module, "FrontageGetGameReplay"));
+        }
+        return result;
+    }();
+    return functions;
+}
+
+struct ComputerExports {
+    std::uint64_t (*load)(char*) = nullptr;
+    char* (*suggest)(std::uint64_t, std::uint64_t) = nullptr;
+    int (*free)(std::uint64_t) = nullptr;
+    int (*viewer)(std::uint64_t, int) = nullptr;
+    bool available() const { return load && suggest && free && viewer; }
+};
+const ComputerExports& computer_exports() {
+    // Trained models and the viewer are optional additions to ABI 2.
+    static const ComputerExports functions = [] {
+        ComputerExports result;
+        if (const auto module = GetModuleHandleW(L"frontage-game.dll")) {
+            result.load = reinterpret_cast<decltype(result.load)>(GetProcAddress(module, "FrontageLoadPolicy"));
+            result.suggest = reinterpret_cast<decltype(result.suggest)>(GetProcAddress(module, "FrontageSuggestCommand"));
+            result.free = reinterpret_cast<decltype(result.free)>(GetProcAddress(module, "FrontageFreePolicy"));
+            result.viewer = reinterpret_cast<decltype(result.viewer)>(GetProcAddress(module, "FrontageSetGameViewer"));
         }
         return result;
     }();
@@ -196,16 +219,24 @@ void read_legal(MainState& state, const Json& data) {
     for (const auto& text : legal) state.legal.push_back(read_command(text.get<std::string>(), state));
 }
 
-MainState read_state(char* value, Mode mode) {
+std::optional<unsigned> deciding_side(const MainState& state) {
+    if (state.phase == Phase::LEADER_SELECT) return state.select_side;
+    if (state.phase == Phase::BATTLE) return state.active_side;
+    return std::nullopt;
+}
+
+// With a viewer, the DLL shows only that side's hand, so the other side's
+// legal commands would index cards this state does not have. Leave them out.
+MainState read_state(char* value, Mode mode, std::optional<unsigned> viewer = std::nullopt) {
     const std::unique_ptr<char, decltype(&FrontageFreeString)> owned(value, FrontageFreeString);
     if (!owned) throw std::runtime_error("Frontage game DLL returned no JSON");
     const auto response = Json::parse(owned.get());
     const auto& data = response.at("state");
     const auto error = response.value("error", std::string{});
     if (data.is_null()) throw std::runtime_error(error.empty() ? "Frontage game DLL returned no state" : error);
-    auto state = read_snapshot(data, mode);
+    auto state = read_snapshot(data, mode, viewer);
     if (!response.at("ok").get<bool>()) state.action_error = error.empty() ? "操作が拒否されました" : error;
-    read_legal(state, data);
+    if (!viewer || deciding_side(state).value_or(*viewer) == *viewer) read_legal(state, data);
     return state;
 }
 }
@@ -263,10 +294,20 @@ const MainCommand* MainState::find(std::string_view kind, int index) const {
 }
 MainSession::~MainSession() { stop(); }
 
-void MainSession::start(Mode mode, std::int64_t seed) {
+std::filesystem::path computer_model(Mode mode) {
+    return executable_directory() / "models" / (std::string(mode_key(mode)) + ".safetensors");
+}
+bool computer_available(Mode mode) {
+    std::error_code error;
+    return (mode == Mode::DUEL || mode == Mode::CTF) && computer_exports().available() &&
+        std::filesystem::is_regular_file(computer_model(mode), error);
+}
+
+void MainSession::start(Mode mode, std::int64_t seed, std::optional<ComputerOptions> computer) {
     stop();
     _mode = mode;
-    _pending = std::async(std::launch::async, [this, mode, seed] {
+    _computer = std::move(computer);
+    _pending = std::async(std::launch::async, [this, mode, seed, computer = _computer] {
         const auto version = FrontageGameAPIVersion();
         if (version != 1 && version != 2) throw std::runtime_error("Unsupported Frontage game API version");
         std::string name = mode_key(mode);
@@ -274,7 +315,20 @@ void MainSession::start(Mode mode, std::int64_t seed) {
         if (!_handle) throw std::runtime_error("Could not start Frontage game");
         const auto& replay = replay_exports();
         _recording = replay.start && replay.get && replay.start(_handle) == 0;
-        return read_state(FrontageGetGameState(_handle), mode);
+        std::optional<unsigned> viewer;
+        if (computer) {
+            const auto& exports = computer_exports();
+            if (!exports.available())
+                throw std::runtime_error("AIとの対戦には FrontageLoadPolicy と FrontageSetGameViewer を公開する frontage-game.dll が必要です");
+            require(computer->side <= 1, "Invalid computer side");
+            const auto utf8 = computer->model.u8string();
+            std::string path(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+            _policy = exports.load(path.data());
+            if (!_policy) throw std::runtime_error("AIのモデルを読み込めません: " + path);
+            viewer = 1 - computer->side;
+            if (exports.viewer(_handle, int(*viewer)) != 0) throw std::runtime_error("AI対戦の表示を設定できません");
+        }
+        return Update{read_state(FrontageGetGameState(_handle), mode, viewer), {}};
     });
     _status = Stage::STARTING;
 }
@@ -285,11 +339,36 @@ void MainSession::stop() {
         _pending = {};
     }
     if (_handle) FrontageCloseGame(_handle);
-    _handle = 0;
+    if (_policy) computer_exports().free(_policy);
+    _handle = _policy = 0;
     _recording = false;
+    _computer.reset();
+    _next_computer.reset();
+    _computer_command.clear();
     _state = {};
     _error.clear();
     _status = Stage::OFFLINE;
+}
+bool MainSession::computer_turn() const {
+    return _computer && _status != Stage::ERROR_ && _status != Stage::STARTING &&
+        deciding_side(_state) == _computer->side;
+}
+void MainSession::play_computer() {
+    const auto viewer = 1 - _computer->side;
+    _pending = std::async(std::launch::async, [handle = _handle, policy = _policy, mode = _mode, viewer] {
+        const std::unique_ptr<char, decltype(&FrontageFreeString)> owned(
+            computer_exports().suggest(handle, policy), FrontageFreeString);
+        if (!owned) throw std::runtime_error("AIの応答がありません");
+        const auto suggestion = Json::parse(owned.get());
+        if (!suggestion.value("ok", false))
+            throw std::runtime_error("AIが手を選べませんでした: " + suggestion.value("error", std::string{}));
+        auto command = suggestion.at("command").get<std::string>();
+        auto state = read_state(FrontageApplyGameCommand(handle, command.data()), mode, viewer);
+        // Go only suggests legal commands. A rejection would repeat forever, so stop here.
+        if (!state.action_error.empty())
+            throw std::runtime_error("AIの操作 " + command + " が拒否されました: " + state.action_error);
+        return Update{std::move(state), std::move(command)};
+    });
 }
 void MainSession::save_replay(const std::filesystem::path& path) const {
     if (!can_save_replay()) throw std::runtime_error("リプレイを保存できる状態ではありません");
@@ -316,20 +395,37 @@ void MainSession::save_replay(const std::filesystem::path& path) const {
 }
 bool MainSession::command(const MainCommand& command) {
     if (_status != Stage::READY) return false;
-    _pending = std::async(std::launch::async, [handle = _handle, mode = _mode, text = command.text]() mutable {
-        return read_state(FrontageApplyGameCommand(handle, text.data()), mode);
+    std::optional<unsigned> viewer;
+    if (_computer) viewer = 1 - _computer->side;
+    _pending = std::async(std::launch::async, [handle = _handle, mode = _mode, viewer, text = command.text]() mutable {
+        return Update{read_state(FrontageApplyGameCommand(handle, text.data()), mode, viewer), {}};
     });
     _status = Stage::BUSY;
     return true;
 }
 bool MainSession::poll() {
-    if (!_pending.valid() || _pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+    if (!_pending.valid()) {
+        if (_next_computer && std::chrono::steady_clock::now() >= *_next_computer) {
+            _next_computer.reset();
+            play_computer();
+        }
+        return false;
+    }
+    if (_pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
     try {
-        _state = _pending.get();
+        auto update = _pending.get();
+        _state = std::move(update.state);
+        if (!update.computer_command.empty()) _computer_command = std::move(update.computer_command);
         _status = Stage::READY;
     } catch (const std::exception& error) {
         _error = error.what();
         _status = Stage::ERROR_;
+        return true;
+    }
+    // Keep the player's input closed until the computer has finished its decisions.
+    if (computer_turn()) {
+        _status = Stage::BUSY;
+        _next_computer = std::chrono::steady_clock::now() + COMPUTER_INTERVAL;
     }
     return true;
 }

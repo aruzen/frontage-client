@@ -233,12 +233,25 @@ void MainGameScene::start(SceneID mode) {
     stop();
     _scene = mode;
     switch (mode) {
-    case SceneID::DUEL: _mode = Mode::DUEL; break;
+    case SceneID::DUEL: case SceneID::AI_DUEL: _mode = Mode::DUEL; break;
     case SceneID::SIEGE: _mode = Mode::SIEGE; break;
-    case SceneID::CTF: _mode = Mode::CTF; break;
+    case SceneID::CTF: case SceneID::AI_CTF: _mode = Mode::CTF; break;
     default: _mode = Mode::STORY; break;
     }
-    _session.start(_mode, _seed);
+    // The player moves first; the computer takes the second side, as the CLI's -ai does.
+    if (computer()) _session.start(_mode, _seed, backend::ComputerOptions{backend::computer_model(_mode), 1});
+    else _session.start(_mode, _seed);
+}
+std::string MainGameScene::side_name(unsigned side) const {
+    if (computer()) {
+        if (const auto ai = _session.computer_side()) return side == *ai ? "AI" : "あなた";
+    }
+    return player_name(side, versus());
+}
+std::string MainGameScene::result_text(const backend::MainState& s) const {
+    if (computer() && s.phase == Phase::ENDED && (s.winner == 0 || s.winner == 1))
+        return side_name(unsigned(s.winner)) + "の勝利";
+    return match_result(s);
 }
 void MainGameScene::start_online(const backend::OnlineOptions& options) {
     stop();
@@ -312,7 +325,7 @@ void MainGameScene::poll() {
     const unsigned old_side = state().hand_side;
     if (_session.poll()) {
         _ending_local_turn = false;
-        if (status() == Stage::READY && versus() && state().phase == Phase::BATTLE &&
+        if (status() == Stage::READY && versus() && !computer() && state().phase == Phase::BATTLE &&
             (second_leader || (was_playing && state().hand_side != old_side))) {
             _handoff = true;
         }
@@ -320,7 +333,7 @@ void MainGameScene::poll() {
 }
 void MainGameScene::submit(const backend::MainCommand* command) {
     if (command && !_handoff && (online() ? _online.command(*command) : _session.command(*command))) {
-        _ending_local_turn = !online() && versus() && command->kind == "end";
+        _ending_local_turn = !online() && !computer() && versus() && command->kind == "end";
         cancel_selection();
     }
 }
@@ -488,7 +501,7 @@ void MainGameScene::draw_battle(Renderer& r, unsigned hovered) {
         const auto& p = s.players[side];
         const float y = 107 + side * 139.f;
         r.fill({50, y + 4, 3, 45}, side_color(side));
-        r.text(player_name(side, versus()) + (online() && _online.side() == side ? "（あなた）" : ""),
+        r.text(side_name(side) + (online() && _online.side() == side ? "（あなた）" : ""),
             62, y, 20, side_color(side));
         if (s.leaders[side]) r.text(s.leaders[side]->name, 62, y + 24, 18, GOLD);
         r.text("手札 " + std::to_string(p.hand_count) + " / 山札 " + std::to_string(p.deck_count),
@@ -509,7 +522,7 @@ void MainGameScene::draw_battle(Renderer& r, unsigned hovered) {
     const auto [title, goal] = objective(s.objective);
     r.text(title, 976, 109, 33, GOLD);
     r.text(goal, 977, 161, 18, MUTED);
-    r.text("手番 " + std::to_string(s.turn) + "  /  " + player_name(s.active_side, versus()),
+    r.text("手番 " + std::to_string(s.turn) + "  /  " + side_name(s.active_side),
         977, 201, 21, side_color(s.active_side));
     if (board_is_ctf) r.text("中央列で戦線が分かれます", 977, 241, 19, MUTED);
     else if (_mode == Mode::SIEGE) r.text("後攻は40手番守り切ると勝利", 977, 241, 19, MUTED);
@@ -565,6 +578,8 @@ void MainGameScene::draw_battle(Renderer& r, unsigned hovered) {
 
     if (reviewing()) {
         if (s.phase != Phase::BATTLE) r.text(match_result(s), 977, 297, 23, GOLD);
+    } else if (computer() && _session.computer_turn()) {
+        r.text("AIが考えています…", 977, 297, 21, GOLD);
     } else if (status() == Stage::BUSY) r.text("操作を処理中…", 977, 297, 21, GOLD);
     else if (online() && _online.side() != s.active_side)
         r.text("相手の手番です", 977, 297, 21, MUTED);
@@ -591,7 +606,9 @@ void MainGameScene::draw_battle(Renderer& r, unsigned hovered) {
         r.text("右クリックで選択解除", 977, 548, 18, MUTED);
     }
 
-    r.text(player_name(s.hand_side, versus()) + "の手札", 42, 593, 21, side_color(s.hand_side));
+    r.text(side_name(s.hand_side) + "の手札", 42, 593, 21, side_color(s.hand_side));
+    if (computer() && !_session.computer_command().empty())
+        r.text("AIの直前の操作  " + _session.computer_command(), 300, 593, 18, MUTED);
     for (size_t i = 0; i < s.hand.size(); ++i) {
         const auto id = action::HAND_BASE + unsigned(i);
         draw_card(r, hand_rect(i), s.hand[i], ready ? id : 0, _selected_card == i || hovered == id,
@@ -606,6 +623,7 @@ void MainGameScene::draw_leader_select(Renderer& r, unsigned hovered) {
     r.text("リーダーを選択", 46, 96, 36, GOLD);
     if (versus()) {
         const auto label = online() ? (_online.side() == side ? "あなたの選択" : "相手が選択中") :
+            computer() ? (_session.computer_side() == side ? "AIが選択中…" : "あなたの選択") :
             player_name(side, true) + "の選択";
         r.text(label, 360, 104, 24, side_color(side));
         if (side == 1 && s.leaders[0])
@@ -740,7 +758,7 @@ void MainGameScene::draw_event(Renderer& r, unsigned hovered) {
             ready && s.find(reward ? "skip" : "leave"));
         return;
     }
-    r.text(match_result(s), 640, 261, 48, GOLD, 0, true);
+    r.text(result_text(s), 640, 261, 48, GOLD, 0, true);
     if (s.result_reason == "opponent_disconnected")
         r.text("相手との接続が終了しました", 640, 337, 24, MUTED, 0, true);
     if (!online()) r.button(CONTINUE, "もう一度遊ぶ", action::RESET, hovered, true);
@@ -776,7 +794,7 @@ void MainGameScene::draw(Renderer& r, unsigned hovered) {
     const std::string mode = _mode == Mode::DUEL ? "決闘" : _mode == Mode::SIEGE ? "攻城戦" :
         _mode == Mode::CTF ? "CTF" : "ストーリー";
     const auto title = reviewing() ? (_replay ? "リプレイ / " + mode : "リプレイ") :
-        online() ? "オンライン / " + mode : versus() ? "ローカル / " + mode : mode;
+        online() ? "オンライン / " + mode : computer() ? "AI対戦 / " + mode : versus() ? "ローカル / " + mode : mode;
     r.text(title, 260, 22, reviewing() ? 21.f : 26.f, MUTED);
     if (s.stage && s.phase != Phase::LEADER_SELECT) r.text("第 " + std::to_string(s.stage) + " 戦", 532, 24, 24, GOLD);
     r.button({1082, 17, 166, 38}, "タイトルへ", action::BACK, hovered);
@@ -788,7 +806,8 @@ void MainGameScene::draw(Renderer& r, unsigned hovered) {
             640, 324, 30, MUTED, 0, true);
     } else if (status() == Stage::ERROR_) {
         r.text(online() ? "対戦サーバーに接続できませんでした" :
-            reviewing() ? "リプレイを開けませんでした" : "本編データを読み込めませんでした", 640, 251, 31, RED, 0, true);
+            reviewing() ? "リプレイを開けませんでした" : computer() ? "AI対戦を続けられませんでした" :
+            "本編データを読み込めませんでした", 640, 251, 31, RED, 0, true);
         lines(r, error(), 215, 312, 17, 49, MUTED);
         if (!reviewing() && !online()) r.button(CONTINUE, "再試行", action::RESET, hovered, true);
     } else if (s.phase == Phase::LEADER_SELECT) {

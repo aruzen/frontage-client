@@ -13,6 +13,8 @@ AHO / VSLで描画し、Go製FrontageのC APIを呼び出すWindows用ゲーム�
 .\build\vs2026\Release\frontage_client.exe --ctf --seed 42
 .\build\vs2026\Release\frontage_client.exe --duel --seed 42
 .\build\vs2026\Release\frontage_client.exe --siege --seed 42
+# AIとの対戦を直接開く
+.\build\vs2026\Release\frontage_client.exe --ai duel --seed 42
 # サンプルPvEを直接開く
 .\build\vs2026\Release\frontage_client.exe --game --seed 1
 ```
@@ -32,6 +34,12 @@ AHO / VSLで描画し、Go製FrontageのC APIを呼び出すWindows用ゲーム�
 | CTF | 左右の戦線に分かれた7×7盤面で、敵の城を占有して手番を終了します。ローカルでは敵リーダーの撃破でも勝利できます。 |
 | 決闘 | 7×7盤面で相手のリーダーを撃破します。 |
 | 攻城戦 | 先攻は5×5盤面の中央の城を占有して手番を終了します。後攻は40手番守り切ると勝利します。 |
+
+### AIと対戦
+
+タイトルの「AIと対戦」から、CTFと決闘を1人で遊べます。あなたが先攻で、後攻はバックエンドの学習済みモデル（`rl/models/<mode>.safetensors`）が操作します。AIのリーダーはシードから選ばれ、AIの手は間隔を空けて1手ずつ盤面に反映されます。AIの手札は表示されず、直前の操作だけを手札の上に表示します。
+
+推論はゲームDLLの`FrontageLoadPolicy`・`FrontageSuggestCommand`で行い、`FrontageSetGameViewer`で状態をあなたの手札に限定します。これらを公開していない古いDLLや、モデルがない場合はボタンが無効になります。モデルはビルド時に`FRONTAGE_MODEL_DIR`（既定は`<バックエンド>/rl/models`）からEXEの横の`models/`へコピーし、試遊版にも同梱します。
 
 ### オンライン対戦
 
@@ -173,7 +181,7 @@ ctest --preset windows-release
 
 CTestでは配置状態、ヘルプ、状態スキーマ、追加メタデータ、指定DLLのロード・メモリ所有権・不正操作の原状維持・独立した2対戦の同時戦闘・中断・破棄を確認します。建設では召喚直後の拒否、疾風後の使用可否、駒の消滅と防壁への置換、費用、占有マスへの召喚拒否を確認します。さらにシード1・2・3・7・42・99の対戦をGoのAIで進め、全25種の使用、毒・シールド状態、斥候の距離2の合法手、建設と建物破壊を確認します。
 
-`--verify-main-game`は実際のGPUピッキングでリーダー選択、固有スキル、土地の資材産出、建設、ストーリー全3戦、商人での購入・除外、CTFの手札の引き渡しと決着を確認し、各画面のPNGを保存します。
+`--verify-main-game`は実際のGPUピッキングでリーダー選択、固有スキル、土地の資材産出、建設、ストーリー全3戦、商人での購入・除外、CTFの手札の引き渡しと決着、AIとの決闘（AIの手札が見えないこと、AIの手番に操作できないこと、AIの勝利まで）を確認し、各画面のPNGを保存します。
 
 `--verify-engine`は全25種の一覧とページ送り、スキルボタンの使用可否、建設、建物の選択、召喚、召喚酔いの拒否、疾風、移動、火球、マナと手札の消費、NPC応答、自動戦闘、勝敗、リサイズ、初期状態への再開を確認します。再開後はGoの推奨手をカード・スキル・対象マスのGPUクリックで対戦終了まで実行し、実際に現れた建物・シールド・毒・斥候の詳細画面も保存します。PNG、建設直後と最終状態のJSON、`verification.txt`を保存します。
 

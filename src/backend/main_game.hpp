@@ -1,5 +1,6 @@
 #pragma once
 #include "state.hpp"
+#include <chrono>
 #include <filesystem>
 #include <future>
 #include <string_view>
@@ -78,14 +79,25 @@ struct MainReplay {
 };
 MainReplay load_replay(const std::filesystem::path& path);
 
+// A trained model playing one side of a duel or CTF through the game DLL.
+struct ComputerOptions {
+    std::filesystem::path model;
+    unsigned side = 1;
+};
+// The released model for a mode beside the executable, models/<mode>.safetensors.
+std::filesystem::path computer_model(Mode mode);
+bool computer_available(Mode mode);
+
 // One DLL call at a time. Keep the last complete snapshot while Go processes an action.
 class MainSession {
 public:
+    // Pause between the computer's commands so the player can follow them.
+    static constexpr auto COMPUTER_INTERVAL = std::chrono::milliseconds(450);
     MainSession() = default;
     ~MainSession();
     MainSession(const MainSession&) = delete;
     MainSession& operator=(const MainSession&) = delete;
-    void start(Mode mode, std::int64_t seed);
+    void start(Mode mode, std::int64_t seed, std::optional<ComputerOptions> computer = std::nullopt);
     void stop();
     bool command(const MainCommand& command);
     bool poll();
@@ -94,13 +106,25 @@ public:
     Stage status() const { return _status; }
     const MainState& state() const { return _state; }
     const std::string& error() const { return _error; }
+    std::optional<unsigned> computer_side() const { return _computer ? std::optional(_computer->side) : std::nullopt; }
+    // True while the computer decides; the player's commands wait until it returns.
+    bool computer_turn() const;
+    const std::string& computer_command() const { return _computer_command; }
 private:
+    struct Update {
+        MainState state;
+        std::string computer_command;
+    };
+    void play_computer();
+
     Mode _mode = Mode::STORY;
-    std::uint64_t _handle = 0;
+    std::uint64_t _handle = 0, _policy = 0;
     bool _recording = false;
     Stage _status = Stage::OFFLINE;
     MainState _state;
-    std::string _error;
-    std::future<MainState> _pending;
+    std::string _error, _computer_command;
+    std::optional<ComputerOptions> _computer;
+    std::optional<std::chrono::steady_clock::time_point> _next_computer;
+    std::future<Update> _pending;
 };
 }

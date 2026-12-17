@@ -45,6 +45,13 @@ Options parse_options(const std::vector<std::string>& argv) {
             if (argument == "--siege") options.initial = SceneID::SIEGE;
             if (argument == "--sandbox") options.initial = SceneID::LOCAL_GAME;
         }
+        else if (argument == "--ai" && i + 1 < argc) {
+            if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
+            const std::string_view mode(argv[++i]);
+            if (mode == "duel") options.initial = SceneID::AI_DUEL;
+            else if (mode == "ctf") options.initial = SceneID::AI_CTF;
+            else throw std::invalid_argument("--ai requires duel or ctf");
+        }
         else if (argument == "--replay" && i + 1 < argc) {
             if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
             options.initial = SceneID::REPLAY;
@@ -726,6 +733,48 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
         check(game.state().phase == Phase::LEADER_SELECT && game.state().select_side == 0, "Replay did not rewind");
         std::cout << "Replay verification passed: " << recorded.frames.size() << " recorded states, save, rewind and autoplay\n";
     }
+    // Against the computer: the player passes every turn, so the duel model must win, and the player
+    // must never see the computer's hand or be able to act during its turn.
+    if (backend::computer_available(backend::Mode::DUEL)) {
+        const auto wait_computer = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+            bool blocked = false;
+            while (game.status() != backend::Stage::READY) {
+                game.poll();
+                if (game.status() == backend::Stage::ERROR_) throw std::runtime_error(game.error());
+                check(std::chrono::steady_clock::now() < deadline, "Timed out waiting for the computer");
+                const auto& s = game.state();
+                if (s.phase == Phase::BATTLE) check(s.hand_side == 0, "The computer's hand was shown to the player");
+                if (!blocked && s.phase == Phase::BATTLE && s.active_side == 1) {
+                    check(frame(game, MainGameScene::END_TURN) == 0, "The player could end the computer's turn");
+                    blocked = true;
+                } else if (game.status() != backend::Stage::READY) frame(game, std::nullopt);
+            }
+        };
+        open(LobbyScene::AI_DUEL_BUTTON, SceneID::AI_DUEL);
+        check(game.state().phase == Phase::LEADER_SELECT && game.state().select_side == 0,
+            "The player did not choose the first leader against the computer");
+        frame(game, std::nullopt, "11-ai-leader.png");
+        click(MainGameScene::leader_rect(0));
+        click(MainGameScene::CONFIRM_LEADER);
+        wait_computer();
+        check(game.state().phase == Phase::BATTLE && game.state().leaders[1] && game.state().active_side == 0 &&
+            !game.awaiting_handoff(), "The computer did not choose its leader and hand the turn back");
+        frame(game, std::nullopt, "12-ai-battle.png");
+        unsigned turns = 0;
+        while (game.state().phase == Phase::BATTLE) {
+            check(++turns < 200, "The computer did not finish the duel");
+            check(game.state().active_side == 0 && game.state().find("end"), "The player's turn did not come back");
+            click(MainGameScene::END_TURN);
+            wait_computer();
+        }
+        check(game.state().phase == Phase::ENDED && game.state().winner == 1,
+            "The computer lost to a player who only ends turns");
+        frame(game, std::nullopt, "13-ai-result.png");
+        std::cout << "AI verification passed: the duel model won in " << turns << " turns without showing its hand\n";
+    } else {
+        std::cout << "AI verification skipped: no duel model or policy exports\n";
+    }
     std::cout << "Main-game UI verification passed: construction, 3 story battles, reward, merchant buy and remove, prayer, "
               << "restart, CTF result, " << handoffs << " private handoffs and " << clicks << " GPU clicks\n";
 }
@@ -754,7 +803,8 @@ int run(const Options& options) {
     size_t hover_generation = 0, frames = 0;
     SceneID hover_scene = current;
     const auto local_main_game = [](SceneID scene) {
-        return scene == SceneID::STORY || scene == SceneID::CTF || scene == SceneID::DUEL || scene == SceneID::SIEGE;
+        return scene == SceneID::STORY || scene == SceneID::CTF || scene == SceneID::DUEL || scene == SceneID::SIEGE ||
+            scene == SceneID::AI_DUEL || scene == SceneID::AI_CTF;
     };
     const auto in_main_game = [&](SceneID scene) {
         return local_main_game(scene) || scene == SceneID::REPLAY || scene == SceneID::ONLINE;
@@ -887,6 +937,7 @@ int wmain(int argc, wchar_t** argv) {
         const auto options = parse_options(arguments);
         if (options.help) {
             std::cout << "frontage_client [--story | --duel | --siege | --ctf | --game | --sandbox | --replay FILE] [--seed N] [--frames N] [--screenshot PATH]\n"
+                         "frontage_client --ai duel|ctf [--seed N]\n"
                          "frontage_client --online HOST:PORT duel|siege|ctf [--deck FILE] [--tls]\n"
                          "frontage_client --verify DIRECTORY\n"
                          "frontage_client --verify-engine DIRECTORY [--seed N]\n"
