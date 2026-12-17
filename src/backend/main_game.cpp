@@ -245,6 +245,7 @@ std::optional<unsigned> deciding_side(const MainState& state) {
 
 // With a viewer, the DLL shows only that side's hand, so the other side's
 // legal commands would index cards this state does not have. Leave them out.
+// Leader choices are public, and the player makes them for both sides.
 MainState read_state(char* value, Mode mode, std::optional<unsigned> viewer = std::nullopt) {
     const std::unique_ptr<char, decltype(&FrontageFreeString)> owned(value, FrontageFreeString);
     if (!owned) throw std::runtime_error("Frontage game DLL returned no JSON");
@@ -254,7 +255,7 @@ MainState read_state(char* value, Mode mode, std::optional<unsigned> viewer = st
     if (data.is_null()) throw std::runtime_error(error.empty() ? "Frontage game DLL returned no state" : error);
     auto state = read_snapshot(data, mode, viewer);
     if (!response.at("ok").get<bool>()) state.action_error = error.empty() ? "操作が拒否されました" : error;
-    if (!viewer || deciding_side(state).value_or(*viewer) == *viewer) read_legal(state, data);
+    if (!viewer || state.phase == Phase::LEADER_SELECT || deciding_side(state).value_or(*viewer) == *viewer) read_legal(state, data);
     return state;
 }
 }
@@ -371,7 +372,17 @@ void MainSession::stop() {
 }
 bool MainSession::computer_turn() const {
     return _computer && _status != Stage::ERROR_ && _status != Stage::STARTING &&
-        deciding_side(_state) == _computer->side;
+        _state.phase == Phase::BATTLE && _state.active_side == _computer->side;
+}
+bool MainSession::choosing_computer_leader() const {
+    return _computer && _status == Stage::READY && _state.phase == Phase::LEADER_SELECT &&
+        _state.select_side == _computer->side;
+}
+bool MainSession::randomize_computer_leader() {
+    if (!choosing_computer_leader()) return false;
+    play_computer();
+    _status = Stage::BUSY;
+    return true;
 }
 void MainSession::play_computer() {
     const auto viewer = 1 - _computer->side;

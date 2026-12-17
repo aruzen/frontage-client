@@ -26,6 +26,7 @@ public:
     static constexpr Rect END_TURN{977, 485, 252, 50};
     static constexpr Rect SKILL{977, 419, 252, 50};
     static constexpr Rect CONFIRM_LEADER{926, 625, 299, 53};
+    static constexpr Rect RANDOM_LEADER{926, 698, 299, 40};
     static constexpr Rect CONTINUE{510, 398, 260, 54};
     static constexpr Rect LEFT_CHOICE{256, 304, 350, 64};
     static constexpr Rect RIGHT_CHOICE{674, 304, 350, 64};

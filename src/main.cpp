@@ -759,11 +759,33 @@ void verify_main_game(aho::StandardEngine& engine, Renderer& renderer, const Opt
         check(game.state().phase == Phase::LEADER_SELECT && game.state().select_side == 0,
             "The player did not choose the first leader against the computer");
         frame(game, std::nullopt, "11-ai-leader.png");
-        click(MainGameScene::leader_rect(0));
+        const auto choose_player_leader = [&] {
+            check(frame(game, MainGameScene::RANDOM_LEADER) == 0, "The player's own leader could be randomized");
+            click(MainGameScene::leader_rect(0));
+            click(MainGameScene::CONFIRM_LEADER);
+            wait_computer();
+            check(game.state().phase == Phase::LEADER_SELECT && game.state().select_side == 1,
+                "The player could not choose the computer's leader");
+        };
+        const auto check_battle = [&] {
+            wait_computer();
+            check(game.state().phase == Phase::BATTLE && game.state().leaders[1] && game.state().active_side == 0 &&
+                !game.awaiting_handoff(), "The computer's leader was not set or the turn was not handed back");
+        };
+        choose_player_leader();
+        click(MainGameScene::RANDOM_LEADER);
+        check_battle();
+        const auto random_leader = game.state().leaders[1]->key;
+        open(LobbyScene::AI_DUEL_BUTTON, SceneID::AI_DUEL);
+        choose_player_leader();
+        const auto& choices = game.state().leader_choices;
+        const size_t choice = choices.at(3).key == random_leader ? 4 : 3;
+        const auto chosen_leader = choices.at(choice).key;
+        click(MainGameScene::leader_rect(choice));
+        frame(game, std::nullopt, "11b-ai-opponent.png");
         click(MainGameScene::CONFIRM_LEADER);
-        wait_computer();
-        check(game.state().phase == Phase::BATTLE && game.state().leaders[1] && game.state().active_side == 0 &&
-            !game.awaiting_handoff(), "The computer did not choose its leader and hand the turn back");
+        check_battle();
+        check(game.state().leaders[1]->key == chosen_leader, "The computer did not get the chosen leader");
         frame(game, std::nullopt, "12-ai-battle.png");
         unsigned turns = 0;
         while (game.state().phase == Phase::BATTLE) {

@@ -107,8 +107,12 @@ public:
     const MainState& state() const { return _state; }
     const std::string& error() const { return _error; }
     std::optional<unsigned> computer_side() const { return _computer ? std::optional(_computer->side) : std::nullopt; }
-    // True while the computer decides; the player's commands wait until it returns.
+    // True while the computer plays its battle turn; the player's commands wait until it returns.
     bool computer_turn() const;
+    // The player picks the computer's leader, and with it the starter deck.
+    bool choosing_computer_leader() const;
+    // Leave that choice to the seed instead.
+    bool randomize_computer_leader();
     const std::string& computer_command() const { return _computer_command; }
 private:
     struct Update {

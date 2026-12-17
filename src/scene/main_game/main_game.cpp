@@ -15,7 +15,7 @@ constexpr Color PANEL{.029f, .053f, .060f, 1}, EDGE{.17f, .26f, .26f, 1};
 constexpr Color TARGET{.56f, .95f, .66f, 1};
 constexpr unsigned HANDOFF = 4001, BRANCH_LEFT = 4002, BRANCH_RIGHT = 4003, SKIP_EVENT = 4004;
 constexpr unsigned REMOVE_CARD = 4005, PREVIOUS = 4006, NEXT = 4007, CHOICE_BASE = 4100, DECK_BASE = 4200;
-constexpr unsigned CONFIRM = 4008, LEADER_BASE = 4300;
+constexpr unsigned CONFIRM = 4008, RANDOM = 4009, LEADER_BASE = 4300;
 constexpr unsigned SAVE = 4400, FIRST_STEP = 4401, PREVIOUS_STEP = 4402, PLAY_REPLAY = 4403,
     NEXT_STEP = 4404, LAST_STEP = 4405;
 constexpr auto REPLAY_INTERVAL = std::chrono::milliseconds(800);
@@ -623,7 +623,7 @@ void MainGameScene::draw_leader_select(Renderer& r, unsigned hovered) {
     r.text("リーダーを選択", 46, 96, 36, GOLD);
     if (versus()) {
         const auto label = online() ? (_online.side() == side ? "あなたの選択" : "相手が選択中") :
-            computer() ? (_session.computer_side() == side ? "AIが選択中…" : "あなたの選択") :
+            computer() ? (_session.computer_side() == side ? "AIのリーダーとデッキ" : "あなたの選択") :
             player_name(side, true) + "の選択";
         r.text(label, 360, 104, 24, side_color(side));
         if (side == 1 && s.leaders[0])
@@ -686,6 +686,7 @@ void MainGameScene::draw_leader_select(Renderer& r, unsigned hovered) {
     }
     if (!reviewing()) command_button(r, CONFIRM_LEADER, "このリーダーに決定", CONFIRM, hovered,
         ready && _selected_leader && s.find("leader", int(*_selected_leader)), true);
+    if (_session.choosing_computer_leader()) command_button(r, RANDOM_LEADER, "おまかせ", RANDOM, hovered, true);
 }
 
 void MainGameScene::draw_event(Renderer& r, unsigned hovered) {
@@ -888,6 +889,7 @@ SceneID MainGameScene::activate(unsigned id) {
     switch (s.phase) {
     case Phase::LEADER_SELECT: {
         if (id == CONFIRM && _selected_leader) submit(s.find("leader", int(*_selected_leader)));
+        else if (id == RANDOM) { if (_session.randomize_computer_leader()) cancel_selection(); }
         else if (id == PREVIOUS && _page > 0) { --_page; _selected_leader.reset(); }
         else if (id == NEXT && (_page + 1) * LEADER_PAGE_SIZE < s.leader_choices.size()) { ++_page; _selected_leader.reset(); }
         else if (id >= LEADER_BASE && id - LEADER_BASE < LEADER_PAGE_SIZE) {
