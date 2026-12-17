@@ -1,6 +1,6 @@
 #version 450
 
-layout(location = 0) in vec2 inPosition;
+layout(location = 0) in vec3 inPosition;
 // | 状態 4bit | テクスチャインデックス 8bit | 空き(拡張領域) 4bit | ID 12bit |
 layout(location = 1) in int instanceState;
 layout(location = 2) in mat4 model;
@@ -42,13 +42,9 @@ const vec2 TEXCOORD[4] = {
 };
 
 void main() {
-    gl_Position = ubo.proj * ubo.view * model * vec4(inPosition + TEXCOORD[gl_VertexIndex % 4] * 0.001, 0.0, 1.0);
-    // gl_Position = model * vec4(inPosition, 0.0, 1.0);
-    // gl_Position = vec4(inPosition, 0.0, 1.0);
-    // gl_Position = vec4(TEXCOORD[gl_VertexIndex % 4], 0.0, 1.0);
+    gl_Position = ubo.proj * ubo.view * model * vec4(inPosition, 1.0);
     fragTexCoord = TEXCOORD[gl_VertexIndex % 4];
     fragColor = ChoseColor(instanceState);
-    // fragColor = vec4(TEXCOORD[gl_VertexIndex % 4], 0.0, 1.0);
     fragSamplerIndex = UnpackSamplerIndex(instanceState);
     instanceId = UnpackID(instanceState);
 }
