@@ -60,10 +60,14 @@ Options parse_options(const std::vector<std::string>& argv) {
         else if (argument == "--online" && i + 2 < argc) {
             if (options.initial != SceneID::LOBBY) throw std::invalid_argument("Choose one starting mode");
             options.initial = SceneID::ONLINE;
+#ifdef _WIN32
             options.online.address = utf8_path(argv[++i]).wstring();
             options.online.mode = backend::read_mode(argv[++i]);
             if (options.online.address.empty() || options.online.mode == backend::Mode::STORY)
                 throw std::invalid_argument("--online requires ADDRESS and duel, siege, or ctf");
+#else
+            throw std::invalid_argument("オンライン対戦はWindows版で利用できます");
+#endif
         }
         else if (argument == "--deck" && i + 1 < argc) options.online.deck = utf8_path(argv[++i]);
         else if (argument == "--tls") options.online.tls = true;
@@ -813,21 +817,27 @@ int run(const Options& options) {
         if (in_main_game(current)) return main_game;
         return scene_for(current, lobby, game, &pve);
     };
+#ifdef _WIN32
     auto last_online = options.online;
+#endif
     const auto transition = [&](SceneID next, bool initial = false) {
         if (next == SceneID::REPLAY && !main_game.open_replay(initial ? options.replay : std::filesystem::path{})) return;
+#ifdef _WIN32
         if (next == SceneID::ONLINE && !initial) {
             auto selected = last_online;
             if (!configure_online_match(selected)) return;
             last_online = std::move(selected);
         }
+#endif
         if (current == SceneID::PVE && next != SceneID::PVE) pve.stop();
         if (in_main_game(current) && current != next) main_game.stop();
         if (next == SceneID::PVE && current != SceneID::PVE) {
             renderer.clear(); pve.draw(renderer, 0); renderer.clear(); pve.start();
         }
         if (local_main_game(next) && current != next) main_game.start(next);
+#ifdef _WIN32
         if (next == SceneID::ONLINE) main_game.start_online(last_online);
+#endif
         current = next; hover.reset(); hovered = 0;
     };
     if (options.initial != SceneID::LOBBY) transition(options.initial, true);
@@ -926,19 +936,29 @@ int run(const Options& options) {
     return 0;
 }
 }
+#ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
+#else
+int main(int argc, char** argv) {
+#endif
     try {
         std::vector<std::string> arguments;
         arguments.reserve(size_t(argc));
         for (int i = 0; i < argc; ++i) {
+#ifdef _WIN32
             const auto utf8 = std::filesystem::path(argv[i]).u8string();
             arguments.emplace_back(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+#else
+            arguments.emplace_back(argv[i]);
+#endif
         }
         const auto options = parse_options(arguments);
         if (options.help) {
             std::cout << "frontage_client [--story | --duel | --siege | --ctf | --game | --sandbox | --replay FILE] [--seed N] [--frames N] [--screenshot PATH]\n"
                          "frontage_client --ai duel|ctf [--seed N]\n"
+#ifdef _WIN32
                          "frontage_client --online HOST:PORT duel|siege|ctf [--deck FILE] [--tls]\n"
+#endif
                          "frontage_client --verify DIRECTORY\n"
                          "frontage_client --verify-engine DIRECTORY [--seed N]\n"
                          "frontage_client --verify-main-game REPLAY_DIRECTORY OUTPUT_DIRECTORY\n"

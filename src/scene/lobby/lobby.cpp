@@ -38,7 +38,9 @@ void LobbyScene::draw(Renderer& r, unsigned hovered) {
     r.text("AIと対戦", 122, 466, 20, {.70f, .63f, .46f, 1});
     optional_button(r, AI_CTF_BUTTON, "CTF", action::AI_CTF, hovered, computer_ready(backend::Mode::CTF));
     optional_button(r, AI_DUEL_BUTTON, "決闘", action::AI_DUEL, hovered, computer_ready(backend::Mode::DUEL));
+#ifdef _WIN32
     r.button(ONLINE_BUTTON, "オンライン対戦", action::ONLINE, hovered);
+#endif
     r.button(START_BUTTON, "サンプルゲーム", action::START, hovered);
     r.button(SANDBOX_BUTTON, "配置プレビュー", action::SANDBOX, hovered);
     r.button(REPLAY_BUTTON, "リプレイを開く", action::REPLAY, hovered);

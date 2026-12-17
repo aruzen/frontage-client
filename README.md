@@ -1,6 +1,6 @@
 # Frontage client
 
-AHO / VSLで描画し、Go製FrontageのC APIを呼び出すWindows用ゲームクライアントです。タイトルからストーリー、ローカル・オンライン対戦、サンプルPvE、リプレイ、配置プレビューを開けます。
+AHO / VSLで描画し、Go製FrontageのC APIを呼び出すWindows・macOS用ゲームクライアントです。タイトルからストーリー、ローカル対戦、AI対戦、サンプルPvE、リプレイ、配置プレビューを開けます。オンライン対戦はWindows版で利用できます。
 
 盤面・手札・資材・合法手はGo側から取得し、ゲームのルールやNPCの判定はバックエンドで行います。本編のカードや駒にも既存の画像素材を使用します。
 
@@ -97,6 +97,41 @@ AHO / VSLで描画し、Go製FrontageのC APIを呼び出すWindows用ゲーム�
 タイトルの「配置プレビュー」または`--sandbox`には、独立した7×7・8体の自由配置も残しています。こちらは対戦状態ではありません。WASD／中央ドラッグで視点移動、ホイールで拡大縮小、Homeで視点を戻せます。
 
 ## クライアントのビルド
+
+### macOS
+
+CMake、Ninja、C++26対応のClang、Go/cgo、Vulkan SDK（`glslc`とMoltenVK）、macOS用にビルド・インストールしたAHO/VSLを使用します。AHOは `e7da943f`、Goバックエンドは `main` の `a5d9491` で動作確認しています。AHOの依存パッケージを別のプレフィックスに入れた場合は、そこも `CMAKE_PREFIX_PATH` に追加してください。
+
+決闘、攻城戦、リーダー選択には本編C API v2が必要です。リプレイを記録するには `FrontageStartGameReplay` と `FrontageGetGameReplay` も必要です。
+
+バックエンドの既定の場所は `~/GolandProjects/frontage` で、`-DFRONTAGE_ENGINE_ROOT` で変更できます。ライブラリ名は `frontage-game.dylib` と `libfrontage-game.dylib` のどちらでも構いません（両方ある場合は `lib` 付きを使います。ヘッダーも同じ名前にします）。ビルド済みのdylibがある場合、最初の手順は不要です。`AHO_PREFIX` はAHOのインストール先、`TINYGLTF_DIR` は単一ヘッダー版 `json.hpp` を含むディレクトリです。
+
+```sh
+(
+    cd ~/GolandProjects/frontage
+    mkdir -p build samplegame/build
+    CGO_ENABLED=1 go build -mod=readonly -buildmode=c-shared -o build/frontage-game.dylib ./lib/game
+    cd samplegame
+    CGO_ENABLED=1 go build -mod=readonly -buildmode=c-shared -o build/frontage-client.dylib ./lib/client/io
+)
+install_name_tool -id @rpath/frontage-game.dylib ~/GolandProjects/frontage/build/frontage-game.dylib
+install_name_tool -id @rpath/frontage-client.dylib ~/GolandProjects/frontage/samplegame/build/frontage-client.dylib
+codesign --force --sign - ~/GolandProjects/frontage/build/frontage-game.dylib
+codesign --force --sign - ~/GolandProjects/frontage/samplegame/build/frontage-client.dylib
+
+cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
+    -DCMAKE_OBJCXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
+    -DCMAKE_PREFIX_PATH="$AHO_PREFIX;$VULKAN_SDK" \
+    -DFRONTAGE_JSON_INCLUDE_DIR="$TINYGLTF_DIR"
+cmake --build build/macos
+ctest --test-dir build/macos --output-on-failure
+./build/macos/frontage_client --game --seed 1
+```
+
+MoltenVKは1.4.2で動作確認しています。Vulkan SDK 1.4.309付属のMoltenVKではフレームを取得できず、画面を描画できません。起動時に `VK_DRIVER_FILES` で1.4.2の `MoltenVK_icd.json` を指定してください。実ウィンドウでの検証は `./build/macos/frontage_client --verify-engine build/macos/verify-engine` で実行できます。
+
+### Windows
 
 Visual Studio 2026のC++環境（v145 / x64）、対応するCMake、Vulkan SDK（`glslc`を含む）を使用します。Go DLLが生成済みなら、クライアントのビルドにGo/Zigは不要です。
 

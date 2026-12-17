@@ -1,7 +1,13 @@
 #include "main_game.hpp"
 #include "../global.hpp"
 #include <frontage-game.h>
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include <dlfcn.h>
+#include <unistd.h>
+#include <cstdlib>
+#endif
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -36,10 +42,15 @@ const ReplayExports& replay_exports() {
     // The recording functions are optional additions to ABI 2.
     static const ReplayExports functions = [] {
         ReplayExports result;
+#ifdef _WIN32
         if (const auto module = GetModuleHandleW(L"frontage-game.dll")) {
             result.start = reinterpret_cast<decltype(result.start)>(GetProcAddress(module, "FrontageStartGameReplay"));
             result.get = reinterpret_cast<decltype(result.get)>(GetProcAddress(module, "FrontageGetGameReplay"));
         }
+#else
+        result.start = reinterpret_cast<decltype(result.start)>(dlsym(RTLD_DEFAULT, "FrontageStartGameReplay"));
+        result.get = reinterpret_cast<decltype(result.get)>(dlsym(RTLD_DEFAULT, "FrontageGetGameReplay"));
+#endif
         return result;
     }();
     return functions;
@@ -56,12 +67,19 @@ const ComputerExports& computer_exports() {
     // Trained models and the viewer are optional additions to ABI 2.
     static const ComputerExports functions = [] {
         ComputerExports result;
+#ifdef _WIN32
         if (const auto module = GetModuleHandleW(L"frontage-game.dll")) {
             result.load = reinterpret_cast<decltype(result.load)>(GetProcAddress(module, "FrontageLoadPolicy"));
             result.suggest = reinterpret_cast<decltype(result.suggest)>(GetProcAddress(module, "FrontageSuggestCommand"));
             result.free = reinterpret_cast<decltype(result.free)>(GetProcAddress(module, "FrontageFreePolicy"));
             result.viewer = reinterpret_cast<decltype(result.viewer)>(GetProcAddress(module, "FrontageSetGameViewer"));
         }
+#else
+        result.load = reinterpret_cast<decltype(result.load)>(dlsym(RTLD_DEFAULT, "FrontageLoadPolicy"));
+        result.suggest = reinterpret_cast<decltype(result.suggest)>(dlsym(RTLD_DEFAULT, "FrontageSuggestCommand"));
+        result.free = reinterpret_cast<decltype(result.free)>(dlsym(RTLD_DEFAULT, "FrontageFreePolicy"));
+        result.viewer = reinterpret_cast<decltype(result.viewer)>(dlsym(RTLD_DEFAULT, "FrontageSetGameViewer"));
+#endif
         return result;
     }();
     return functions;
@@ -151,7 +169,7 @@ void read_battle(MainState& state, const Json& battle, Mode mode, std::optional<
     require(size >= 1 && size <= 7, "Unsupported Frontage board size");
     state.size = unsigned(size);
     state.turn = battle.at("turn");
-    state.objective = battle.at("objective");
+    state.objective = battle.at("objective").get<std::string>();
     state.active_side = side(battle.at("active_side"));
     state.hand_side = side(battle.at("hand_side"));
     state.winner = battle.at("winner");
@@ -310,6 +328,8 @@ void MainSession::start(Mode mode, std::int64_t seed, std::optional<ComputerOpti
     _pending = std::async(std::launch::async, [this, mode, seed, computer = _computer] {
         const auto version = FrontageGameAPIVersion();
         if (version != 1 && version != 2) throw std::runtime_error("Unsupported Frontage game API version");
+        if (version == 1 && (mode == Mode::DUEL || mode == Mode::SIEGE))
+            throw std::runtime_error("決闘と攻城戦には本編C API v2が必要です");
         std::string name = mode_key(mode);
         _handle = FrontageCreateGame(name.data(), seed);
         if (!_handle) throw std::runtime_error("Could not start Frontage game");
@@ -319,7 +339,7 @@ void MainSession::start(Mode mode, std::int64_t seed, std::optional<ComputerOpti
         if (computer) {
             const auto& exports = computer_exports();
             if (!exports.available())
-                throw std::runtime_error("AIとの対戦には FrontageLoadPolicy と FrontageSetGameViewer を公開する frontage-game.dll が必要です");
+                throw std::runtime_error("AIとの対戦には FrontageLoadPolicy と FrontageSetGameViewer を公開する本編C APIが必要です");
             require(computer->side <= 1, "Invalid computer side");
             const auto utf8 = computer->model.u8string();
             std::string path(reinterpret_cast<const char*>(utf8.data()), utf8.size());
@@ -377,10 +397,18 @@ void MainSession::save_replay(const std::filesystem::path& path) const {
 
     // Write beside the destination so the existing file survives a failed write.
     const auto directory = std::filesystem::absolute(path).parent_path();
+#ifdef _WIN32
     wchar_t temporary_name[MAX_PATH]{};
     if (!GetTempFileNameW(directory.c_str(), L"fgr", 0, temporary_name))
         throw std::runtime_error("保存先に一時ファイルを作成できません");
     const std::filesystem::path temporary(temporary_name);
+#else
+    auto temporary_name = (directory / ".frontage-replay-XXXXXX").string();
+    const int descriptor = mkstemp(temporary_name.data());
+    if (descriptor == -1) throw std::runtime_error("保存先に一時ファイルを作成できません");
+    close(descriptor);
+    const std::filesystem::path temporary(temporary_name);
+#endif
     try {
         std::ofstream output(temporary, std::ios::binary);
         output << data.get();

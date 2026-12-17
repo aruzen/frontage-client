@@ -108,7 +108,7 @@ void GameState::receive(const Json& response, std::uint64_t expected) {
         if (command.kind == "play") require(command.card >= 0 && size_t(command.card) < next.hand.size(), "Invalid hand index");
         if (command.kind == "skill") {
             const int source_cell = c.at("source");
-            command.skill = c.at("skill");
+            command.skill = c.at("skill").get<std::string>();
             require(source_cell >= 0 && unsigned(source_cell) < next.width * next.height && !command.skill.empty(), "Invalid skill source");
             command.source = unsigned(source_cell);
             const auto* actor = next.piece_at(*command.source);

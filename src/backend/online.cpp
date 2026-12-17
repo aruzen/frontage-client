@@ -1,4 +1,5 @@
 #include "online.hpp"
+#ifdef _WIN32
 #include "../global.hpp"
 #include <Windows.h>
 #include <algorithm>
@@ -93,7 +94,7 @@ bool OnlineSession::receive(std::string_view line) {
     const auto packet = Json::parse(line, nullptr, false);
     if (!packet.is_object()) throw std::runtime_error(std::string(line));
     if (!packet.contains("state")) {
-        _state.action_error = packet.at("error");
+        _state.action_error = packet.at("error").get<std::string>();
         if (_side) _status = Stage::READY;
         return true;
     }
@@ -155,3 +156,19 @@ bool OnlineSession::command(const MainCommand& command) {
     return true;
 }
 }
+#else
+namespace frontage::backend {
+OnlineSession::~OnlineSession() = default;
+void OnlineSession::Close::operator()(void*) const {}
+void OnlineSession::start(const OnlineOptions&) {
+    _error = "オンライン対戦はWindows版で利用できます";
+    _status = Stage::ERROR_;
+}
+void OnlineSession::stop() {
+    _error.clear();
+    _status = Stage::OFFLINE;
+}
+bool OnlineSession::poll() { return false; }
+bool OnlineSession::command(const MainCommand&) { return false; }
+}
+#endif

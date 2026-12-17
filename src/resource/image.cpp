@@ -2,6 +2,7 @@
 #include <AHO/image_readback.hpp>
 #include <AHO/x/command/texture_update.hpp>
 #include <AHO/x/resource/typed_texture.hpp>
+#include <VSL/vulkan/phase.hpp>
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>

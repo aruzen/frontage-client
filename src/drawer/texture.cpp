@@ -1,6 +1,14 @@
 #include "texture.hpp"
 #include "../global.hpp"
 #include <VSL/utils/typed_frame_resources.hpp>
+#include <VSL/vulkan/commands/render_pass_begin.hpp>
+#include <VSL/vulkan/commands/render_pass_end.hpp>
+#include <VSL/vulkan/stages/color_blend.hpp>
+#include <VSL/vulkan/stages/dynamic_state.hpp>
+#include <VSL/vulkan/stages/input_assembly.hpp>
+#include <VSL/vulkan/stages/multisample.hpp>
+#include <VSL/vulkan/stages/rasterization.hpp>
+#include <VSL/vulkan/stages/shader_group.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
