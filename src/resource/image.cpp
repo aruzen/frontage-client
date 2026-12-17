@@ -7,6 +7,7 @@
 #include <utility>
 #include <stb_image.h>
 #include <ranges>
+#include "../utils/stbi_utils.hpp"
 
 Image::Context Image::make_context(std::optional<aho::StandardEngine> e) {
     if (not e.has_value())
@@ -41,6 +42,11 @@ Image::Image(const std::string &name, const std::string &file_path) : name(name)
     update(file_path);
 }
 
+Image::Image(const std::string &name, const utils::StbiImage &image) : name(name) {
+    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
+    update(image);
+}
+
 Image::Image(const std::string &name, size_t width, size_t height, size_t channel, unsigned char *buf) : name(name) {
     sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
     update(width, height, channel, buf);
@@ -65,6 +71,10 @@ void Image::update(const std::string &file_path) {
     update(static_cast<size_t>(texWidth), static_cast<size_t>(texHeight),
            static_cast<size_t>(texChannels), pixels);
     stbi_image_free(pixels);
+}
+
+void Image::update(const utils::StbiImage &image) {
+    update(image.width, image.height, image.channel, image.data);
 }
 
 void Image::update(const utils::Bitmap &bitmap) {
@@ -113,23 +123,28 @@ aho::d2::VectorI Image::size() {
     return {(int) width, (int) height};
 }
 
-ImageArray::ImageArray(const std::string &name, std::initializer_list<std::string> file) : name(std::move(name)) {
+ImageArray::ImageArray(const std::string &name, std::vector<std::string> file) : name(std::move(name)) {
     sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
     update(file);
 }
 
-ImageArray::ImageArray(const std::string &name, std::initializer_list<utils::Bitmap> bitmap) : name(std::move(name)) {
+ImageArray::ImageArray(const std::string &name, const std::vector<utils::StbiImage> &images) : name(std::move(name)) {
+    sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
+    update(images);
+}
+
+ImageArray::ImageArray(const std::string &name, std::vector<utils::Bitmap> bitmap) : name(std::move(name)) {
     sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
     update(bitmap);
 }
 
 ImageArray::ImageArray(const std::string &name, size_t width, size_t height, size_t channel, size_t count,
-                       std::initializer_list<unsigned char *> bufs) : name(std::move(name)) {
+                       std::vector<unsigned char *> bufs) : name(std::move(name)) {
     sampler = vsl::Sampler(Image::get_context().engine._data->logical_device);
     update(width, height, channel, count, bufs);
 }
 
-void ImageArray::update(std::initializer_list<std::string> file_names) {
+void ImageArray::update(std::vector<std::string> file_names) {
     using namespace vsl;
     using namespace aho;
     auto &engine_data = ::Image::get_context().engine._data;
@@ -157,6 +172,26 @@ void ImageArray::update(std::initializer_list<std::string> file_names) {
            static_cast<size_t>(texChannels), file_names.size(), images);
     for (auto i: images)
         stbi_image_free(i);
+}
+
+void ImageArray::update(const std::vector<utils::StbiImage> &images) {
+    size_t texWidth = 0;
+    size_t texHeight = 0;
+    size_t texChannels = 0;
+    std::vector<unsigned char *> bufs;
+    bufs.reserve(images.size());
+
+    for (const auto &img: images) {
+        if (texWidth == 0) {
+            texWidth = img.width;
+            texHeight = img.height;
+            texChannels = img.channel;
+        } else if (texWidth != img.width || texHeight != img.height || texChannels != img.channel) {
+            vsl::loggingln("warning : ImageArray don't support difference size image.");
+        }
+        bufs.push_back(img.data);
+    }
+    update(texWidth, texHeight, texChannels, images.size(), bufs);
 }
 
 void ImageArray::update(std::vector<utils::Bitmap> bitmaps) {

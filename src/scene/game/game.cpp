@@ -10,6 +10,9 @@
 #include "../../utils/operators.hpp"
 #include "../../resource/standard_buffers.hpp"
 #include "../../define.hpp"
+#include "../../obj/tile.hpp"
+#include "../../obj/piece.hpp"
+#include "../../obj/card.hpp"
 
 #include <tuple>
 #include <span>
@@ -22,18 +25,6 @@ void GameScene::load(aho::StandardEngine e, GlobalContext &gctx) {
     auto &command_manager = e._data->command_manager;
     auto &swapchain = e.boot_window->_data2->swapchain;
 
-    X x(1.0f / (board_size + 1));
-    Y y(1.0f / (board_size + 1));
-    std::array<d2::PointF, 4> vertices = {
-            d2::PointF{-x - y},
-            {-x + y},
-            {x + y},
-            {x - y},
-    };
-
-    for (auto v: vertices)
-        std::cout << v.value << std::endl;
-
     IDPickingRenderPass picking_render_pass{swapchain};
     auto pick_base =  gctx.base_layout.copy().add(pipeline_layout::IDPicking());
 
@@ -45,7 +36,12 @@ void GameScene::load(aho::StandardEngine e, GlobalContext &gctx) {
         loggingln(generated.vertex_input->definitions.size());
         std::vector<pipeline_layout::VertexInputShapeDefinition>& defs = generated.vertex_input->definitions;
         generated.vertex_input->definitions = std::vector<pipeline_layout::VertexInputShapeDefinition>{
-            defs[2], defs[0], defs[1]
+                // 原因不明だがでspirv-reflectの配列の順番が入れ替わる、詰め直す方法を見直したいがAPIが見当たらない
+#ifdef _MSC_VER
+                defs[2], defs[0], defs[1]
+#elifdef __APPLE_CC__
+                defs[1], defs[2], defs[0]
+#endif
         };
         defs = generated.vertex_input->definitions;
         defs[1].updateTiming = pipeline_layout::VertexInputShapeDefinition::UpdateTiming::NextInstance;
@@ -66,50 +62,30 @@ void GameScene::load(aho::StandardEngine e, GlobalContext &gctx) {
             convert_per_instance
     );
 
+    auto [card_texture_layout, card_texture] = ::utils::build_reflected_pipeline(
+            device, RenderPassAccessor{picking_render_pass._data}/*FIXME 禁じ手*/, pick_base,
+            PATH_NORMALIZE("shaders/specialize/card_texture.vert.spv"),
+            PATH_NORMALIZE("shaders/specialize/card_texture.frag.spv"),
+            convert_per_instance
+    );
+
     data.emplace(Data{
             .engine = e,
             .gctx = &gctx,
             .vpmat = VPMatrix(VPMatrix::Data{}),
-            .vert_buffer = {device, command_manager, vertices},
-            .state_buffer = {device, sizeof(std::uint32_t) * board_size * board_size},
-            .tile_model_buffer = {device, sizeof(Mat4x4F) * board_size * board_size},
-            .piece_model_buffer = {device, sizeof(Mat4x4F) * board_size * board_size},
-            .tile_images = {"tiles",
-                            {PATH_NORMALIZE("resource/image/tile/maptile_sabaku.png"),
-                             PATH_NORMALIZE("resource/image/tile/maptile_sogen_hana.png")}},
             .tile_texture_layout = tile_texture_layout,
             .tile_texture = tile_texture,
-            .piece_images = {"pieces",
-                             {PATH_NORMALIZE("resource/image/piece/少年グルーシャ.png"),
-                              PATH_NORMALIZE("resource/image/piece/旗将炎猿・ドモルドス.png"),
-                              PATH_NORMALIZE("resource/image/piece/爛漫に咲く花・姫百子.png"),
-                              PATH_NORMALIZE("resource/image/piece/生まれたばかりの灯・ベビードレイク.png")}},
             .piece_texture_layout = piece_texture_layout,
             .piece_texture = piece_texture,
-            .structure_images = {"structures",
-                                 {PATH_NORMALIZE("resource/image/tile/maptile_sabaku.png"),
-                                  PATH_NORMALIZE("resource/image/tile/maptile_sogen_hana.png")}},
+            .card_texture_layout = card_texture_layout,
+            .card_texture = card_texture,
             .picking_render_pass = picking_render_pass,
             .picking_frame_buffer = {swapchain, picking_render_pass}
     });
 }
 
-void GameScene::unload() {}
-
-std::uint32_t makeState(GameScene::tile_state state, GameScene::tile_texture tile, std::uint16_t id) {
-    return ((std::uint32_t) state << 28) + ((std::uint32_t) tile << 20) + id;
-}
-
-GameScene::tile_state extractTileState(std::uint32_t state) {
-    return (GameScene::tile_state)(state >> 28);
-}
-
-GameScene::tile_texture extractTileTexture(std::uint32_t state) {
-    return (GameScene::tile_texture)((state >> 20) & 0xFF);
-}
-
-std::uint16_t extractID(std::uint32_t state) {
-    return state & 0xFFFF;
+void GameScene::unload() {
+    data.reset();
 }
 
 SceneID GameScene::transfer() {
@@ -123,6 +99,38 @@ SceneID GameScene::transfer() {
     auto &[surface, swapchain, render_pass,
             frame_buffer, image_available, render_finish, in_flight]
             = *data->engine.boot_window.value()._data2;
+
+    std::vector<std::string> tile_names = {
+            "maptile_sabaku",
+            "maptile_sogen_hana",
+    };
+
+    std::vector<std::string> piece_names = {
+            "少年グルーシャ",
+            "爛漫に咲く花・姫百子",
+            "生まれたばかりの灯・ベビードレイク",
+            "旗将炎猿・ドモルドス",
+    };
+
+    auto make_title_path = std::views::transform([](const auto &n) {
+        return PATH_NORMALIZE("resource/image/tile/") + n + ".png";
+    }) | std::ranges::to<std::vector>();
+
+    auto make_piece_path = std::views::transform([](const auto &n) {
+        return PATH_NORMALIZE("resource/image/piece/") + n + ".png";
+    }) | std::ranges::to<std::vector>();
+
+    TileManager tile_manager(data->engine, data->tile_texture_layout, data->tile_texture, board_size,
+                             tile_names | make_title_path);
+    PieceManager piece_manager(data->engine, data->piece_texture_layout, data->piece_texture, board_size,
+                               piece_names | make_piece_path);
+
+    CardManager card_manager(data->engine, data->piece_texture_layout, data->piece_texture, board_size,
+                             {{Card::Type::Piece, PATH_NORMALIZE("resource/image/piece/少年グルーシャ.png")},
+                              {Card::Type::Piece, PATH_NORMALIZE("resource/image/piece/爛漫に咲く花・姫百子.png")}});
+
+    piece_manager.add_piece(45, 0);
+    card_manager.add_card(44, 0);
 
     d2::VectorI size = main_window.frame_size();
     d2::VectorI center = size / 2;
@@ -146,31 +154,6 @@ SceneID GameScene::transfer() {
                                              data->gctx->viewport.width / (float) data->gctx->viewport.height,
                                              0.1f, 10.0f),
     });
-    std::vector states(board_size * board_size, std::uint32_t{});
-    std::vector tiles(board_size * board_size, Mat4x4F{});
-    std::vector pieces(board_size * board_size, Mat4x4F{});
-    for (size_t i = 0; i < board_size; i++) {
-        for (size_t j = 0; j < board_size; j++) {
-            states[i * board_size + j] = makeState(tile_state::Normal,
-                                                        i < board_size / 2 ? tile_texture::Sabaku :
-                                                        board_size / 2 < i ? tile_texture::Sougenn :
-                                                        j % 2 == 0 ? tile_texture::Sabaku : tile_texture::Sougenn,
-                                                        board_size * i + j + 1);
-
-            tiles[i * board_size + j] = matrix::make_move(d3::VectorF(
-                    (j - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    (i - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    0));
-
-            pieces[i * board_size + j] = matrix::make_move(d3::VectorF(
-                    (j - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    (i - ((float) board_size - 1) / 2) * 2.0f / (board_size + 1),
-                    0));
-        }
-    }
-    data->state_buffer.copy(states.data(), states.size());
-    data->tile_model_buffer.copy(tiles.data(), tiles.size());
-    data->piece_model_buffer.copy(pieces.data(), pieces.size());
 
     main_window.add_plugin<window::WindowResizeHookPlugin>([&](aho::window::Window *w) {
         size = w->frame_size();
@@ -226,19 +209,19 @@ SceneID GameScene::transfer() {
 
         if (id && 0 < *id && *id <= board_size*board_size) {
             if (mouse->leftClick()->up() && clicked != *id) {
-                if (clicked != 0)
-                    states[clicked - 1] &= ~(0xF << 28);
+                if (clicked != 0) {
+                    tile_manager.tiles[clicked - 1].set_draw_state(Tile::DrawState::None);
+                    tile_manager.tiles[clicked - 1].set_draw_state(Tile::DrawState::None);
+                }
                 if (*id != 0)
-                    states[*id - 1] = (states[*id - 1] & ~(0xF << 28)) | (std::uint32_t)tile_state::Slected << 28;
+                    tile_manager.tiles[*id - 1].set_draw_state(Tile::DrawState::Slected);
                 clicked = *id;
-                update_instance = true;
             } else if (overed != *id) {
-                if (overed != 0 && extractTileState(states[overed - 1]) == tile_state::MouseOver)
-                    states[overed - 1] &= ~(0xF << 28);
-                if (*id != 0 && extractTileState(states[*id - 1]) == tile_state::Normal)
-                    states[*id - 1] = (states[*id - 1] & ~(0xF << 28)) | (std::uint32_t)tile_state::MouseOver << 28;
+                if (overed != 0 && tile_manager.tiles[overed - 1].get_draw_state() == Tile::DrawState::MouseOver)
+                    tile_manager.tiles[overed - 1].set_draw_state(Tile::DrawState::None);
+                if (*id != 0 && tile_manager.tiles[*id - 1].get_draw_state() == Tile::DrawState::None)
+                    tile_manager.tiles[*id - 1].set_draw_state(Tile::DrawState::MouseOver);
                 overed = *id;
-                update_instance = true;
             }
         }
 
@@ -283,9 +266,9 @@ SceneID GameScene::transfer() {
             before_position = position;
         }
 
-        if (update_instance) {
-            data->state_buffer.copy(states.data(), states.size());
-        }
+        tile_manager.update();
+        piece_manager.update();
+        card_manager.update();
 
         // =============================================================
 
@@ -294,15 +277,9 @@ SceneID GameScene::transfer() {
                 s << command::IDPickingRenderPassBegin(data->picking_render_pass, data->picking_frame_buffer);
             });
             phase << data->gctx->viewport << data->gctx->scissor;
-            phase << data->tile_texture
-                  << data->vpmat
-                  << vsl::command::BindGraphicResource(data->tile_images.resource,
-                                                       graphic_resource::BindingDestination::Graphics,
-                                                       data->tile_texture,
-                                                       1)
-                  << command::BindVertexBuffer(data->vert_buffer, data->state_buffer, data->tile_model_buffer)
-                  << command::BindIndexBuffer(bufs::rect_indexes())
-                  << command::DrawInstance(6, tiles.size());
+            phase << pack(tile_manager, data->vpmat);
+            phase << pack(piece_manager, data->vpmat);
+            phase << pack(card_manager, data->vpmat);
         }
         frame++;
     }

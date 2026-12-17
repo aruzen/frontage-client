@@ -8,13 +8,14 @@ add_executable(frontage_client
         src/main.cpp
         src/utils/gltf_loader.cpp
         src/utils/bitmap_text.cpp
+        src/utils/stbi_utils.cpp
         src/obj/card.cpp
         src/obj/piece.cpp
         src/resource/image.cpp
         src/scene/lobby/lobby.cpp
         src/drawer/texture.cpp
         src/resource/mvp.cpp
-        src/obj/square.cpp
+        src/obj/tile.cpp
         src/global.cpp
         src/scene/scene.hpp
         src/resource/standard_buffers.cpp

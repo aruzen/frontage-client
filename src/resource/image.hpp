@@ -12,6 +12,10 @@
 
 #include "../utils/bitmap_text.hpp"
 
+namespace utils {
+    struct StbiImage;
+}
+
 struct Image {
     struct Context {
         aho::StandardEngine engine;
@@ -33,11 +37,15 @@ struct Image {
 
     Image(const std::string &name, const std::string &file);
 
+    Image(const std::string &name, const utils::StbiImage &image);
+
     Image(const std::string &name, utils::Bitmap bitmap);
 
     Image(const std::string &name, size_t width, size_t height, size_t channel, unsigned char *buf);
 
     void update(const std::string& file_name);
+
+    void update(const utils::StbiImage& image);
 
     void update(const utils::Bitmap& bitmap);
 
@@ -53,14 +61,21 @@ struct ImageArray {
     vsl::ImageAccessor image;
     vsl::SamplerAccessor sampler;
 
-    ImageArray(const std::string &name, std::initializer_list<std::string> file);
+    ImageArray(const std::string &name, std::initializer_list<std::string> files)
+            : ImageArray(name, std::vector(files.begin(), files.end())) {};
 
-    ImageArray(const std::string &name, std::initializer_list<utils::Bitmap> bitmap);
+    ImageArray(const std::string &name, std::vector<std::string> file);
+
+    ImageArray(const std::string &name, const std::vector<utils::StbiImage> &images);
+
+    ImageArray(const std::string &name, std::vector<utils::Bitmap> bitmap);
 
     ImageArray(const std::string &name, size_t width, size_t height, size_t channel, size_t count,
-               std::initializer_list<unsigned char *> bufs);
+               std::vector<unsigned char *> bufs);
 
-    void update(std::initializer_list<std::string> file_name);
+    void update(std::vector<std::string> file_name);
+
+    void update(const std::vector<utils::StbiImage> &images);
 
     void update(std::vector<utils::Bitmap> bitmap);
 
